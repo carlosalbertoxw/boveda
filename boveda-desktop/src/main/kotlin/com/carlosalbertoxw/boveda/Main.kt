@@ -16,6 +16,7 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.carlosalbertoxw.boveda.datos.ArchivoSeguro
+import com.carlosalbertoxw.boveda.escritorio.EventosDelSistema
 import com.carlosalbertoxw.boveda.escritorio.InstanciaUnica
 import com.carlosalbertoxw.boveda.escritorio.ProteccionPantalla
 import com.carlosalbertoxw.boveda.escritorio.Rutas
@@ -65,6 +66,10 @@ fun main() {
     }
 
     val aplicacion = AplicacionBoveda(directorio)
+
+    // Suspender, apagar la pantalla o bloquear la sesion cierra la boveda, donde
+    // el sistema lo avisa. Donde no, queda el cierre por inactividad.
+    EventosDelSistema.alSuspenderOBloquear(aplicacion::alSuspenderOBloquearSesion)
 
     // Cualquier tecla, clic o giro de rueda en cualquier ventana de la app
     // cuenta como uso: es el onUserInteraction de Android. El movimiento del

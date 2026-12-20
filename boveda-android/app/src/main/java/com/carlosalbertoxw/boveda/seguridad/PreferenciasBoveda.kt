@@ -12,7 +12,7 @@ import android.util.Base64
  * asi el archivo vive en el almacenamiento privado de la app y esta excluido de
  * todo respaldo.
  */
-class PreferenciasBoveda(contexto: Context) {
+class PreferenciasBoveda(contexto: Context) : EstadoFreno {
 
     private val prefs: SharedPreferences =
         contexto.applicationContext.getSharedPreferences(ARCHIVO, Context.MODE_PRIVATE)
@@ -77,7 +77,7 @@ class PreferenciasBoveda(contexto: Context) {
         set(valor) { prefs.edit().putInt(AUTOBLOQUEO, valor).apply() }
 
     /** Intentos fallidos tras los cuales se borra todo. 0 = nunca. */
-    var borrarTrasFallos: Int
+    override var borrarTrasFallos: Int
         get() = prefs.getInt(BORRAR_TRAS, 0)
         set(valor) { prefs.edit().putInt(BORRAR_TRAS, valor).apply() }
 
@@ -87,7 +87,7 @@ class PreferenciasBoveda(contexto: Context) {
 
     // --- Freno a la fuerza bruta ----------------------------------------
 
-    var fallosSeguidos: Int
+    override var fallosSeguidos: Int
         get() = prefs.getInt(FALLOS, 0)
         set(valor) { prefs.edit().putInt(FALLOS, valor).commit() }
 
@@ -97,15 +97,15 @@ class PreferenciasBoveda(contexto: Context) {
      * al apagar el telefono y el de pared lo mueve cambiar la fecha. Guardar
      * ambos permite cruzarlos al leerlos y detectar cual de los dos mintio.
      */
-    var esperaMonotonicaHasta: Long
+    override var esperaMonotonicaHasta: Long
         get() = prefs.getLong(ESPERA_MONOTONICA, 0L)
         set(valor) { prefs.edit().putLong(ESPERA_MONOTONICA, valor).commit() }
 
-    var esperaParedHasta: Long
+    override var esperaParedHasta: Long
         get() = prefs.getLong(ESPERA_PARED, 0L)
         set(valor) { prefs.edit().putLong(ESPERA_PARED, valor).commit() }
 
-    fun limpiaEspera() {
+    override fun limpiaEspera() {
         prefs.edit().putLong(ESPERA_MONOTONICA, 0L).putLong(ESPERA_PARED, 0L).commit()
     }
 

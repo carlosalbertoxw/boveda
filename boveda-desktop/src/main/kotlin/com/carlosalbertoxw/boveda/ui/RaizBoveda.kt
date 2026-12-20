@@ -13,8 +13,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -139,13 +139,22 @@ private fun atajo(
     if (evento.type != KeyEventType.KeyDown) return false
     val control = evento.isCtrlPressed || evento.isMetaPressed
     return when {
-        control && evento.key == Key.L -> { modelo.bloquea(); true }
-        control && evento.key == Key.N -> { pila.add(Destino.Editor(0)); true }
+        control && evento.key == Key.L -> {
+            modelo.bloquea()
+            true
+        }
+        control && evento.key == Key.N -> {
+            pila.add(Destino.Editor(0))
+            true
+        }
         control && evento.key == Key.F && pila.last() == Destino.Listado -> {
             runCatching { focoBusqueda.requestFocus() }
             true
         }
-        evento.key == Key.Escape && pila.size > 1 -> { pila.removeAt(pila.lastIndex); true }
+        evento.key == Key.Escape && pila.size > 1 -> {
+            pila.removeAt(pila.lastIndex)
+            true
+        }
         else -> false
     }
 }

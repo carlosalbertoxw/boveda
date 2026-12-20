@@ -6,8 +6,8 @@ funciones, la misma interfaz y **el mismo formato de respaldo**. Un archivo expo
 al revés.
 
 - **Kotlin + Compose Multiplatform (Material 3)**: el mismo lenguaje y el mismo modelo de interfaz
-  que la app de Android. El cifrado, el formato del respaldo, la fusión y la papelera no se copian:
-  las dos apps usan el mismo [núcleo compartido](../boveda-nucleo).
+  que la app de Android. El cifrado, el formato del respaldo, la fusión, la papelera y el freno a la
+  fuerza bruta no se copian: las dos apps usan el mismo [núcleo compartido](../boveda-nucleo).
 
 ---
 
@@ -25,7 +25,8 @@ su propio runtime, así que quien instala la app no necesita Java.
 ```
 
 Las pruebas de esta app y las del núcleo compartido (sin emulador ni dispositivo: aquí el ciclo
-completo y las pantallas corren en la JVM), y el linter:
+completo y las pantallas corren en la JVM), y detekt, que revisa estilo, formato y complejidad
+(`./gradlew detekt --auto-correct` arregla solo casi todo lo de formato):
 
 ```bash
 ./gradlew test :boveda-nucleo:test detekt
@@ -48,17 +49,20 @@ un runtime de Java recortado dentro, así que quien instala no necesita tener Ja
 | macOS | `./gradlew packageDmg` | `build/compose/binaries/main/dmg/` |
 | Linux | `./gradlew packageDeb` o `packageRpm` | `build/compose/binaries/main/deb/` |
 
-Con un tag `vX.Y.Z`, el CI genera los instaladores de los tres sistemas, cada uno en su propio runner, y
-los deja como artefactos del run.
+Con un tag `vX.Y.Z`, [publica.yml](../.github/workflows/publica.yml) genera los instaladores de los tres
+sistemas, cada uno en su propio runner, y los deja en un Release en borrador junto con el APK firmado,
+un `SHA256SUMS` y una *attestation* de procedencia por archivo.
 
 La primera vez en Windows se descarga WiX 3 automáticamente. El `upgradeUuid` del `.msi` está fijo
 en `build.gradle.kts` y no debe cambiar nunca: es lo que permite que una versión nueva actualice la
 instalación anterior en vez de duplicarla.
 
-**Firma.** Igual que el keystore en Android, la firma no se versiona. Sin firmar, Windows muestra
-SmartScreen al instalar y macOS exige abrir la app con clic derecho → *Abrir*. Para publicarla hay
-que firmar el `.msi` con `signtool` y, en macOS, configurar `macOS { signing { ... } notarization { ... } }`
-en `build.gradle.kts`.
+**Firma.** Los instaladores salen **sin firmar**: a diferencia del APK, no hay certificado de
+firma de código para Windows ni para macOS. Sin firmar, Windows muestra SmartScreen al instalar y
+macOS exige abrir la app con clic derecho → *Abrir*; quien descarga puede comprobarlos igual con
+`SHA256SUMS` y la *attestation* del Release. Para firmarlos haría falta un certificado, firmar el
+`.msi` con `signtool` y, en macOS, configurar `macOS { signing { ... } notarization { ... } }` en
+`build.gradle.kts`.
 
 Los íconos de los instaladores (`iconos/`) salen de `java herramientas/GeneraIconos.java`, que dibuja
 el mismo escudo del ícono de Android.
@@ -81,7 +85,8 @@ solo desenvuelve esa frase: cambiar la maestra es instantáneo y no recifra nada
 | AES-256-GCM sobre el archivo entero | `boveda.dat` es ruido sin la frase; un byte alterado impide abrirlo | [BaseBoveda.kt](src/main/kotlin/com/carlosalbertoxw/boveda/datos/BaseBoveda.kt) |
 | PBKDF2-HMAC-SHA256, 600 000 iteraciones | Cada intento de adivinar cuesta trabajo real | [Kdf.kt](../boveda-nucleo/src/main/kotlin/com/carlosalbertoxw/boveda/seguridad/Kdf.kt) |
 | AES-256-GCM | Cifrado autenticado; la etiqueta es lo que verifica la contraseña | [Sobre.kt](../boveda-nucleo/src/main/kotlin/com/carlosalbertoxw/boveda/seguridad/Sobre.kt) |
-| Freno exponencial + borrado opcional | 3 intentos gratis, luego 15 s → 5 min, cruzando dos relojes; reiniciar el equipo vuelve a empezar la espera | [GestorBoveda.kt](src/main/kotlin/com/carlosalbertoxw/boveda/seguridad/GestorBoveda.kt) |
+| Freno exponencial + borrado opcional | 3 intentos gratis, luego 15 s → 5 min, cruzando dos relojes; reiniciar el equipo vuelve a empezar la espera | [Freno.kt](../boveda-nucleo/src/main/kotlin/com/carlosalbertoxw/boveda/seguridad/Freno.kt) |
+| Tres fallos al volver a pedir la maestra cierran la bóveda | Al exportar o al cambiarla con la bóveda abierta; no cuenta para el borrado tras N intentos | [Freno.kt](../boveda-nucleo/src/main/kotlin/com/carlosalbertoxw/boveda/seguridad/Freno.kt) |
 | Escritura atómica | Temporal privado desde que nace + `fsync` + renombrado: un corte de luz no deja nada a medias | [ArchivoSeguro.kt](src/main/kotlin/com/carlosalbertoxw/boveda/datos/ArchivoSeguro.kt) |
 | Una sola instancia | Dos copias abiertas no se pisan los cambios | [InstanciaUnica.kt](src/main/kotlin/com/carlosalbertoxw/boveda/escritorio/InstanciaUnica.kt) |
 
@@ -105,8 +110,8 @@ en *Ajustes*.
 - **SQLCipher → un archivo AES-256-GCM.** No hay un SQLCipher para la JVM que funcione igual en los
   tres sistemas sin compilar código nativo. Una bóveda personal pesa kilobytes, así que el archivo
   entero es un solo sobre cifrado y autenticado que se reescribe de forma atómica en cada cambio. El
-  DAO tiene la misma API que el de Room, con las mismas transacciones, y las pruebas de flujo que en
-  Android eran instrumentadas aquí se portaron sin cambios de fondo.
+  DAO tiene la misma API que el de Room, con las mismas transacciones (cada una, una sola escritura
+  del archivo), y las pruebas de flujo que en Android son instrumentadas aquí corren en la JVM.
 - **Sin desbloqueo con huella.** En Android la llave vive en el chip seguro y el hardware se niega a
   usarla sin una huella válida. Desde la JVM no hay una API común a Windows Hello, Touch ID y Linux,
   y guardar la frase en el llavero del sistema sin esa atadura al hardware sería un atajo más débil
@@ -117,6 +122,11 @@ en *Ajustes*.
 - **"Segundo plano" = la ventana pierde el foco.** Cambiar a otra aplicación o minimizar cuenta como
   salir. Con *Al instante*, la bóveda se cierra en cuanto cambias de ventana; con 1/5/15 min, al
   volver se comprueba cuánto tiempo estuviste fuera. La inactividad cuenta teclas, clics y rueda.
+- **Suspender el equipo cuenta como tiempo fuera.** En macOS y Linux el reloj monotónico de la JVM
+  no avanza mientras el equipo duerme, así que el cierre automático mide también con el reloj de
+  pared y basta con que uno de los dos diga que ya toca. Además, donde el sistema lo avisa (en macOS,
+  siempre), la bóveda se cierra en cuanto el equipo se suspende, apaga la pantalla o bloquea la
+  sesión ([EventosDelSistema.kt](src/main/kotlin/com/carlosalbertoxw/boveda/escritorio/EventosDelSistema.kt)).
 - **El portapapeles no se limpia al perder el foco.** En Android ese gesto no tenía efecto (el sistema
   no deja tocar el portapapeles desde segundo plano); en escritorio sí lo tendría, y borraría la
   contraseña justo al cambiar al navegador para pegarla. Manda el temporizador (15/30/60 s), que sigue
@@ -139,8 +149,9 @@ Funcionan exactamente igual que en Android; el razonamiento completo está en el
 - **Historial:** cada entrada guarda las contraseñas que tuvo con una marca en la actual; se puede
   volver a una anterior o borrar las viejas una por una. Solo se descubre una a la vez.
 - **Respaldo:** el mismo sobre JSON (versión 2, lee también la 1) con cabecera autenticada como AAD,
-  su propia contraseña y su propia sal. Exportar pide la maestra otra vez. Importar ofrece fusionar
-  o reemplazar todo.
+  su propia contraseña y su propia sal. Exportar pide la maestra otra vez, y al tercer fallo seguido
+  la bóveda se cierra. Importar ofrece fusionar o reemplazar todo, en una sola escritura del archivo:
+  si algo falla a mitad, la bóveda queda como estaba.
 
 ### Conflictos al fusionar
 
@@ -170,7 +181,8 @@ compara contra una **implementación independiente en Node.js** escrita desde la
 ([respaldo-referencia.mjs](../boveda-nucleo/herramientas/respaldo-referencia.mjs)):
 
 - un respaldo escrito por Node, con contraseña con `ñ` y emoji, papelera e historial, se importa
-  completo, aquí y en Android con su propio org.json;
+  completo, aquí y en Android, tanto en la JVM con el org.json de Android como en un emulador con
+  el proveedor de PBKDF2 del teléfono;
 - la derivación de llave coincide byte a byte con la de Node;
 - y en la dirección inversa se comprobó a mano que Node descifra un respaldo escrito por esta app.
 
@@ -209,19 +221,20 @@ src/main/kotlin/com/carlosalbertoxw/boveda/
 ├── AplicacionBoveda.kt      Estado del candado y reglas de cierre (el Application de Android)
 ├── Textos.kt                Todos los textos de la interfaz (el strings.xml)
 ├── seguridad/
-│   ├── Reloj.kt             Los dos relojes, tras una interfaz
-│   ├── GestorBoveda.kt      Abrir, cerrar, cambiar maestra, borrar, freno a la fuerza bruta
+│   ├── RelojSistema.kt      Los dos relojes de la JVM (la interfaz está en el núcleo)
+│   ├── GestorBoveda.kt      Abrir, cerrar, cambiar maestra, borrar; usa el freno del núcleo
 │   ├── PreferenciasBoveda.kt Sal, envoltura y ajustes, con escritura atómica
 │   └── Portapapeles.kt      Copiado sensible con borrado automático
 ├── datos/
 │   ├── BaseBoveda.kt        El archivo cifrado (en lugar de SQLCipher + Room)
-│   ├── CredencialDao.kt     Misma API y mismas transacciones que el DAO de Room
+│   ├── CredencialDao.kt     La misma API que el DAO de Room; cada transacción, una escritura
 │   ├── ArchivoSeguro.kt     Escritura atómica y permisos privados
 │   └── GestorRespaldo.kt    Exportar e importar
 ├── escritorio/
 │   ├── Rutas.kt             Carpeta de datos de cada sistema
 │   ├── InstanciaUnica.kt    Una sola copia abierta por bóveda
 │   ├── ProteccionPantalla.kt Exclusión de capturas en Windows (JNA)
+│   ├── EventosDelSistema.kt Cerrar al suspender, apagar la pantalla o bloquear la sesión
 │   └── SelectorArchivos.kt  Diálogo nativo para abrir y guardar
 └── ui/
     ├── Modelo.kt            Lo que daba ViewModel: alcance, "ocupado" y avisos de error
@@ -231,20 +244,22 @@ src/main/kotlin/com/carlosalbertoxw/boveda/
     └── pantallas/           Alta, desbloqueo, listado, detalle, editor, historial, papelera, ajustes
 ```
 
-El cifrado (`Sobre`, `Kdf`, `Generador`), el modelo (`Credencial`, `HistorialContrasena`), el
-formato del respaldo (`Respaldo`), la fusión (`Fusion`) y la papelera (`Papelera`) están en el
-[núcleo compartido](../boveda-nucleo), con sus pruebas.
+El cifrado (`Sobre`, `Kdf`, `Generador`), el freno (`Freno`, `Reautenticacion`), el modelo
+(`Credencial`, `HistorialContrasena`), el formato del respaldo (`Respaldo`), la fusión (`Fusion`)
+y la papelera (`Papelera`) están en el [núcleo compartido](../boveda-nucleo), con sus pruebas.
 
 ## Pruebas
 
-Las del núcleo (criptografía, formato del respaldo, fusión, historial, papelera y compatibilidad
-con la implementación de referencia) corren con `./gradlew :boveda-nucleo:test`. Las de esta app:
+Las del núcleo (criptografía, formato del respaldo, fusión, historial, papelera, freno,
+licencias y compatibilidad con la implementación de referencia) corren con
+`./gradlew :boveda-nucleo:test`. Las de esta app:
 
 | Suite | Qué cubre |
 |---|---|
 | `CandadoTest` | Freno a la fuerza bruta con reloj falso, reinicios, cambios de fecha, borrado tras N fallos |
+| `CierreAutomaticoTest` | Cierre por inactividad y al volver de otra ventana, incluido el tiempo con el equipo suspendido |
 | `PreferenciasBovedaTest` | Sal, iteraciones y sobre siempre juntos; que todo sobreviva a reabrir la app |
 | `FlujoBovedaTest` | Ciclo completo con las iteraciones reales: crear, cerrar, reabrir, archivo ilegible, archivo alterado |
 | `FlujoPapeleraTest` | Papelera e historial con transacciones reales, verificando lo escrito en disco |
-| `FlujoRespaldoTest` | Exportar e importar contra la base real, incluido el respaldo de referencia |
+| `FlujoRespaldoTest` | Exportar e importar contra la base real, incluido el respaldo de referencia; que reemplazar sea atómico y que tres maestras equivocadas cierren la bóveda |
 | `PantallasTest` | Las protecciones de la interfaz: crear la bóveda solo con maestras que coinciden, la contraseña tapada que se vuelve a tapar sola, las licencias en Ajustes |

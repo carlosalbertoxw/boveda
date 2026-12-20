@@ -110,7 +110,10 @@ class FusionTest {
     fun `mismo titulo con otro usuario es otra cuenta`() {
         // Dos "Correo" —el personal y el del trabajo— no son la misma cuenta:
         // por eso el titulo solo no sirve de clave.
-        val plan = Fusion.planifica(listOf(local(1, "Correo", usuario = "personal")), listOf(entrada("Correo", usuario = "trabajo")))
+        val plan = Fusion.planifica(
+            listOf(local(1, "Correo", usuario = "personal")),
+            listOf(entrada("Correo", usuario = "trabajo"))
+        )
 
         assertEquals(1, plan.nuevas.size)
         assertEquals(0, plan.actualizadas.size)

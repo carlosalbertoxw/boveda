@@ -27,6 +27,7 @@ fun mensajeDe(resultado: Apertura): String? = when (resultado) {
 fun mensajeDe(resultado: GestorRespaldo.Exportacion): String = when (resultado) {
     is GestorRespaldo.Exportacion.Ok -> Textos.avisoRespaldoCreado(resultado.entradas)
     is GestorRespaldo.Exportacion.MaestraIncorrecta -> Textos.AVISO_RESPALDO_MAESTRA_INCORRECTA
+    is GestorRespaldo.Exportacion.CerradaPorIntentos -> Textos.AVISO_CERRADA_POR_INTENTOS
     is GestorRespaldo.Exportacion.BovedaCerrada -> Textos.AVISO_RESPALDO_BOVEDA_CERRADA
     is GestorRespaldo.Exportacion.Falla -> resultado.mensaje
 }

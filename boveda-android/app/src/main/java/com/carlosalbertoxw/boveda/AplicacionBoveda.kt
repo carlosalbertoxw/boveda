@@ -6,12 +6,12 @@ import android.os.SystemClock
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import com.carlosalbertoxw.boveda.seguridad.GestorBoveda
 import com.carlosalbertoxw.boveda.seguridad.Portapapeles
 import com.carlosalbertoxw.boveda.ui.Avisos
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /**
  * Aqui vive el estado de la boveda, no en una Activity.

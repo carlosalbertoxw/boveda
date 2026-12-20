@@ -47,8 +47,14 @@ object Kdf {
         // Algunas implementaciones de PBEKeySpec en Android se quedan solo con
         // el byte bajo de cada char, lo que aplastaria acentos y emojis y haria
         // que dos contrasenas distintas derivaran la misma llave. Se convierte a
-        // UTF-8 a mano y se reexpande a chars de 8 bits: asi la derivacion
-        // depende siempre de los bytes reales, sea cual sea el proveedor.
+        // UTF-8 a mano y se reexpande a chars de 8 bits: asi dos maestras
+        // distintas nunca derivan la misma llave, sea cual sea el proveedor.
+        //
+        // Lo que esto no garantiza es que dos proveedores den la misma llave:
+        // uno que codifique los chars en UTF-8 (OpenJDK, el BouncyCastle de
+        // Android) y otro que se quedara con el byte bajo darian llaves
+        // distintas para una maestra con acentos. Eso lo vigilan las pruebas que
+        // leen el respaldo de referencia, en la JVM y en un Android de verdad.
         val buffer = Charsets.UTF_8.encode(CharBuffer.wrap(maestra))
         val bytes = ByteArray(buffer.remaining()).also { buffer.get(it) }
         val expandida = CharArray(bytes.size) { (bytes[it].toInt() and 0xFF).toChar() }

@@ -14,10 +14,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.carlosalbertoxw.boveda.AplicacionBoveda
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.carlosalbertoxw.boveda.AplicacionBoveda
 import com.carlosalbertoxw.boveda.seguridad.EstadoBoveda
 import com.carlosalbertoxw.boveda.ui.pantallas.PantallaAjustes
 import com.carlosalbertoxw.boveda.ui.pantallas.PantallaAlta

@@ -27,6 +27,8 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.json)
+
+    detektPlugins(libs.detekt.formatting)
 }
 
 tasks.test {

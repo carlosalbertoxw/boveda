@@ -6,20 +6,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.rememberScrollbarAdapter
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Visibility
@@ -53,6 +52,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.carlosalbertoxw.boveda.Textos
 import com.carlosalbertoxw.boveda.seguridad.Generador
@@ -180,7 +180,7 @@ fun CampoSecreto(
         label = { Text(etiqueta) },
         singleLine = true,
         visualTransformation =
-            if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+        if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
         trailingIcon = {
             IconButton(onClick = { visible = !visible }) {
@@ -275,7 +275,12 @@ fun DialogoGenerador(alElegir: (String) -> Unit, alCerrar: () -> Unit) {
             }
         },
         botonConfirmar = {
-            TextButton(onClick = { alElegir(propuesta); alCerrar() }) { Text(Textos.GENERADOR_USAR) }
+            TextButton(
+                onClick = {
+                    alElegir(propuesta)
+                    alCerrar()
+                }
+            ) { Text(Textos.GENERADOR_USAR) }
         },
         botonCancelar = {
             TextButton(onClick = alCerrar) { Text(Textos.CANCELAR) }

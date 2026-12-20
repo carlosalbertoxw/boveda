@@ -4,6 +4,7 @@ import androidx.compose.ui.input.key.KeyEvent
 import com.carlosalbertoxw.boveda.seguridad.GestorBoveda
 import com.carlosalbertoxw.boveda.seguridad.Portapapeles
 import com.carlosalbertoxw.boveda.seguridad.Reloj
+import com.carlosalbertoxw.boveda.seguridad.RelojSistema
 import com.carlosalbertoxw.boveda.ui.Avisos
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,10 +18,20 @@ import java.nio.file.Path
  * de cuando cerrar. En escritorio "irse a segundo plano" significa que la
  * ventana pierde el foco —se cambio a otra aplicacion o se minimizo—, y eso es
  * lo que llega a [alPerderFoco] y [alRecuperarFoco].
+ *
+ * **El tiempo del cierre se mide con los dos relojes, y manda el que mas
+ * avanzo.** En macOS y Linux el monotonico no corre mientras el equipo esta
+ * suspendido: un portatil que se cierra con la boveda abierta y se abre horas
+ * despues la encontraria abierta, como si no hubiera pasado nada. El de pared
+ * si cuenta ese tiempo. Cerrar antes de lo previsto no cuesta nada, asi que
+ * aqui basta con que cualquiera de los dos diga que ya toca: adelantar la fecha
+ * solo adelanta el cierre. Es lo contrario del freno, que exige haber esperado
+ * en los dos. Ademas, donde el sistema avisa, la boveda se cierra al suspender
+ * o al bloquear la sesion ([alSuspenderOBloquearSesion]).
  */
 class AplicacionBoveda(
     directorio: Path,
-    private val reloj: Reloj = Reloj.Sistema
+    private val reloj: Reloj = RelojSistema
 ) {
 
     val gestor = GestorBoveda(directorio, reloj)
@@ -35,16 +46,24 @@ class AplicacionBoveda(
     @Volatile
     var atajos: ((KeyEvent) -> Boolean)? = null
 
-    private var salidaEn = 0L
-    private var permisoSalidaHasta = 0L
+    /** Un instante medido con los dos relojes. */
+    private class Instante(val monotonico: Long, val pared: Long)
+
+    private fun ahora() = Instante(reloj.monotonico(), reloj.pared())
+
+    /** Lo que paso desde [desde], segun el reloj que mas avanzo. */
+    private fun transcurridoDesde(desde: Instante): Long =
+        maxOf(reloj.monotonico() - desde.monotonico, reloj.pared() - desde.pared)
+
+    private var salidaEn: Instante? = null
+    private var permisoSalidaHasta = Instante(0L, 0L)
 
     /** Ultimo gesto del usuario (tecla, clic o rueda) dentro de la app. */
     @Volatile
-    var ultimoToque = reloj.monotonico()
-        private set
+    private var ultimoToque = ahora()
 
     fun registraToque() {
-        ultimoToque = reloj.monotonico()
+        ultimoToque = ahora()
     }
 
     /** Si toca cerrar por llevar demasiado tiempo sin que nadie toque nada. */
@@ -58,7 +77,7 @@ class AplicacionBoveda(
         // Con "al instante" configurado, con la ventana al frente se toma un
         // minuto: cerrar la boveda mientras la miras seria absurdo.
         val minutos = gestor.prefs.minutosAutobloqueo.coerceAtLeast(1)
-        return reloj.monotonico() - ultimoToque >= minutos * 60_000L
+        return transcurridoDesde(ultimoToque) >= minutos * 60_000L
     }
 
     /**
@@ -68,29 +87,42 @@ class AplicacionBoveda(
      * selector y no vuelve, el permiso caduca solo.
      */
     fun permiteSalidaBreve(segundos: Int = 180) {
-        permisoSalidaHasta = reloj.monotonico() + segundos * 1000L
+        val margen = segundos * 1000L
+        permisoSalidaHasta = Instante(reloj.monotonico() + margen, reloj.pared() + margen)
     }
 
+    /** El permiso caduca en cuanto cualquiera de los dos relojes lo da por vencido. */
     val salidaPermitida: Boolean
-        get() = reloj.monotonico() < permisoSalidaHasta
+        get() = reloj.monotonico() < permisoSalidaHasta.monotonico &&
+            reloj.pared() < permisoSalidaHasta.pared
 
     fun alPerderFoco() {
         if (salidaPermitida) {
             // Salida esperada: el selector de archivos. No cuenta.
-            salidaEn = 0L
+            salidaEn = null
             return
         }
-        salidaEn = reloj.monotonico()
+        salidaEn = ahora()
         if (gestor.prefs.minutosAutobloqueo == 0) gestor.bloquea()
     }
 
     fun alRecuperarFoco() {
-        permisoSalidaHasta = 0L
+        permisoSalidaHasta = Instante(0L, 0L)
         registraToque()
-        if (salidaEn == 0L) return
+        val desde = salidaEn ?: return
         val limite = gestor.prefs.minutosAutobloqueo * 60_000L
-        if (reloj.monotonico() - salidaEn >= limite) gestor.bloquea()
-        salidaEn = 0L
+        if (transcurridoDesde(desde) >= limite) gestor.bloquea()
+        salidaEn = null
+    }
+
+    /**
+     * El equipo se va a suspender, apaga la pantalla o bloquea la sesion. Lo
+     * que haya en el portapapeles se limpia y la boveda se cierra, sin esperar
+     * al plazo: quien levante la tapa no tiene por que encontrarla abierta.
+     */
+    fun alSuspenderOBloquearSesion() {
+        Portapapeles.limpiaTodo()
+        gestor.bloquea()
     }
 
     /** Al cerrar la ventana: nada de lo copiado se queda atras, y la base se cierra. */

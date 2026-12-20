@@ -2,6 +2,8 @@ package com.carlosalbertoxw.boveda
 
 import com.carlosalbertoxw.boveda.datos.Credencial
 import com.carlosalbertoxw.boveda.datos.GestorRespaldo
+import com.carlosalbertoxw.boveda.datos.Respaldo
+import com.carlosalbertoxw.boveda.seguridad.Apertura
 import com.carlosalbertoxw.boveda.seguridad.EstadoBoveda
 import com.carlosalbertoxw.boveda.seguridad.GestorBoveda
 import kotlinx.coroutines.flow.first
@@ -9,6 +11,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -222,5 +225,72 @@ class FlujoRespaldoTest {
         assertEquals(GestorRespaldo.Importacion.NoEsUnRespaldo, resultado)
         // Aunque se pidio reemplazar: nada se borra antes de saber que el archivo sirve.
         assertEquals(2, dao().listaCompleta().size)
+    }
+
+    @Test
+    fun reemplazar_que_falla_a_mitad_deja_la_boveda_como_estaba() = runBlocking {
+        // Una lista que se rompe al pedirle la segunda entrada: el fallo llega
+        // con la primera ya "insertada" dentro de la transaccion.
+        val falla = object : AbstractList<Respaldo.Entrada>() {
+            override val size = 2
+            override fun get(index: Int): Respaldo.Entrada =
+                if (index == 0) Respaldo.Entrada(Credencial(titulo = "Nueva", usuario = "u", contrasena = "p"))
+                else error("falla a mitad")
+        }
+
+        val error = runCatching { dao().reemplazaTodo(falla) }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(listOf("Banco", "Correo"), dao().listaCompleta().map { it.titulo })
+        // Y en el disco tambien: al reabrir sigue lo de antes.
+        gestor.bloquea()
+        gestor.abreConMaestra(maestra.toCharArray())
+        assertEquals(listOf("Banco", "Correo"), dao().listaCompleta().map { it.titulo })
+    }
+
+    @Test
+    fun tres_maestras_equivocadas_al_exportar_cierran_la_boveda() = runBlocking {
+        val mala = "esta no es la maestra"
+
+        assertEquals(
+            GestorRespaldo.Exportacion.MaestraIncorrecta,
+            respaldo.exporta(archivo, mala.toCharArray(), claveArchivo.toCharArray())
+        )
+        assertEquals(
+            GestorRespaldo.Exportacion.MaestraIncorrecta,
+            respaldo.exporta(archivo, mala.toCharArray(), claveArchivo.toCharArray())
+        )
+        assertEquals(
+            GestorRespaldo.Exportacion.CerradaPorIntentos,
+            respaldo.exporta(archivo, mala.toCharArray(), claveArchivo.toCharArray())
+        )
+
+        assertFalse(gestor.abierta)
+        assertFalse(Files.exists(archivo))
+        // No cuenta para el freno del desbloqueo: se abre a la primera.
+        assertEquals(0, gestor.prefs.fallosSeguidos)
+        assertEquals(Apertura.Ok, gestor.abreConMaestra(maestra.toCharArray()))
+    }
+
+    @Test
+    fun un_acierto_entre_medias_reinicia_la_cuenta_de_reautenticacion() = runBlocking {
+        val mala = "esta no es la maestra"
+        repeat(2) { respaldo.exporta(archivo, mala.toCharArray(), claveArchivo.toCharArray()) }
+        assertEquals(GestorRespaldo.Exportacion.Ok(2), exporta())
+        Files.delete(archivo)
+
+        repeat(2) { respaldo.exporta(archivo, mala.toCharArray(), claveArchivo.toCharArray()) }
+
+        assertTrue(gestor.abierta)
+    }
+
+    @Test
+    fun cambiar_la_maestra_con_la_actual_equivocada_tambien_cuenta() = runBlocking {
+        repeat(2) { assertFalse(gestor.cambiaMaestra("no es".toCharArray(), "nueva maestra".toCharArray())) }
+        assertTrue(gestor.abierta)
+
+        assertFalse(gestor.cambiaMaestra("no es".toCharArray(), "nueva maestra".toCharArray()))
+
+        assertFalse(gestor.abierta)
     }
 }

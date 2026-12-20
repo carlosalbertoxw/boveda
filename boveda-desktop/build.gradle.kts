@@ -49,6 +49,8 @@ dependencies {
     // Pruebas de la interfaz que corren en la JVM, sin ventana visible.
     @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
     testImplementation(compose.uiTest)
+
+    detektPlugins(libs.detekt.formatting)
 }
 
 // Compose trae una libreria nativa distinta por sistema, y la build solo
@@ -83,7 +85,7 @@ detekt {
 }
 
 tasks.test {
-    // PBKDF2 con 210 000 iteraciones por intento: algunas pruebas lo pagan de
+    // PBKDF2 con 600 000 iteraciones por intento: algunas pruebas lo pagan de
     // verdad, y en paralelo se comen la CPU sin terminar antes.
     maxParallelForks = 1
     testLogging {

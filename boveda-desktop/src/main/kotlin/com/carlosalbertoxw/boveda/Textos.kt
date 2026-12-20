@@ -265,6 +265,8 @@ object Textos {
     // --- Avisos: maestra --------------------------------------------------
     const val AVISO_MAESTRA_ACTUALIZADA = "Contraseña maestra actualizada."
     const val AVISO_MAESTRA_INCORRECTA_ACTUAL = "La contraseña actual no es correcta."
+    const val AVISO_CERRADA_POR_INTENTOS =
+        "Tres intentos fallidos seguidos: la bóveda se cerró. Desbloquéala de nuevo para seguir."
 
     // --- Avisos: respaldo -------------------------------------------------
     fun avisoRespaldoCreado(entradas: Int) = "Respaldo creado con $entradas entradas."

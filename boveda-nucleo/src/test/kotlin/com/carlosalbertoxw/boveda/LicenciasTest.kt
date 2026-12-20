@@ -17,6 +17,11 @@ class LicenciasTest {
         assertTrue(texto.contains("MIT License"))
         // SQLCipher pide reproducir su aviso en la distribucion binaria.
         assertTrue(texto.contains("Copyright (c) 2008-2023, ZETETIC LLC"))
+        // Igual que Skia, que va dentro de Skiko en los instaladores de escritorio.
+        assertTrue(texto.contains("Copyright (c) 2011 Google Inc. All rights reserved."))
+        // Y lo que Skia compila dentro, con la direccion de cada licencia.
+        listOf("FreeType", "HarfBuzz", "ICU", "libpng", "zlib", "Expat", "libjpeg-turbo", "libwebp")
+            .forEach { assertTrue("falta $it", texto.contains(it)) }
         assertTrue(texto.contains("Apache License"))
         assertTrue(texto.contains("Bóveda"))
     }

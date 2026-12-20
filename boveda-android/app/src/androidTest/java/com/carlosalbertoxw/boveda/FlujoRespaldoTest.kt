@@ -4,9 +4,12 @@ import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.carlosalbertoxw.boveda.datos.BovedaDatabase
 import com.carlosalbertoxw.boveda.datos.Credencial
 import com.carlosalbertoxw.boveda.datos.GestorRespaldo
+import com.carlosalbertoxw.boveda.datos.Respaldo
+import com.carlosalbertoxw.boveda.seguridad.Apertura
 import com.carlosalbertoxw.boveda.seguridad.EstadoBoveda
 import com.carlosalbertoxw.boveda.seguridad.GestorBoveda
 import kotlinx.coroutines.flow.first
@@ -14,6 +17,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -218,5 +222,67 @@ class FlujoRespaldoTest {
         // La cabecera si va legible, a proposito: dentro de tres anos hay que
         // poder abrir el archivo y saber que es.
         assertTrue(texto.contains("boveda-respaldo"))
+    }
+
+    /**
+     * El respaldo escrito con Node (boveda-nucleo/herramientas) leido en un
+     * Android de verdad, con su proveedor de PBKDF2 y no el de la JVM. La
+     * contrasena lleva una ñ y un emoji a proposito: es donde dos proveedores
+     * que codificaran distinto darian llaves distintas.
+     */
+    @Test
+    fun el_respaldo_de_referencia_escrito_en_otra_plataforma_se_importa() = runBlocking {
+        val referencia = File(contexto.cacheDir, "referencia.json")
+        InstrumentationRegistry.getInstrumentation().context.assets
+            .open("respaldo-referencia-v2.json")
+            .use { entrada -> referencia.outputStream().use { entrada.copyTo(it) } }
+        dao().vacia()
+
+        val resultado = respaldo.importa(
+            Uri.fromFile(referencia),
+            "contraseña del respaldo 🔐".toCharArray(),
+            reemplazar = false
+        )
+
+        referencia.delete()
+        assertEquals(GestorRespaldo.Importacion.Ok(2, 0), resultado)
+        assertEquals(listOf("Banco"), dao().listaCompleta().map { it.titulo })
+        assertEquals(listOf("Correo"), dao().papelera().first().map { it.titulo })
+    }
+
+    @Test
+    fun reemplazar_que_falla_a_mitad_deja_la_boveda_como_estaba() = runBlocking {
+        // Una lista que se rompe al pedirle la segunda entrada: el fallo llega
+        // con la primera ya insertada dentro de la transaccion.
+        val falla = object : AbstractList<Respaldo.Entrada>() {
+            override val size = 2
+            override fun get(index: Int): Respaldo.Entrada =
+                if (index == 0) Respaldo.Entrada(Credencial(titulo = "Nueva", usuario = "u", contrasena = "p"))
+                else error("falla a mitad")
+        }
+
+        val error = runCatching { dao().reemplazaTodo(falla) }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(listOf("Banco", "Correo"), dao().listaCompleta().map { it.titulo })
+    }
+
+    @Test
+    fun tres_maestras_equivocadas_al_exportar_cierran_la_boveda() = runBlocking {
+        val mala = "esta no es la maestra"
+        repeat(2) {
+            assertEquals(
+                GestorRespaldo.Exportacion.MaestraIncorrecta,
+                respaldo.exporta(destino(), mala.toCharArray(), claveArchivo.toCharArray())
+            )
+        }
+
+        val tercera = respaldo.exporta(destino(), mala.toCharArray(), claveArchivo.toCharArray())
+
+        assertEquals(GestorRespaldo.Exportacion.CerradaPorIntentos, tercera)
+        assertFalse(gestor.abierta)
+        assertFalse(archivo.exists())
+        // No cuenta para el freno del desbloqueo: se abre a la primera.
+        assertEquals(Apertura.Ok, gestor.abreConMaestra(maestra.toCharArray()))
     }
 }

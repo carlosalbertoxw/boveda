@@ -34,6 +34,9 @@ class GestorRespaldo(private val gestor: GestorBoveda) {
     sealed interface Exportacion {
         data class Ok(val entradas: Int) : Exportacion
         data object MaestraIncorrecta : Exportacion
+
+        /** Tercera maestra equivocada seguida: la boveda se cerro. */
+        data object CerradaPorIntentos : Exportacion
         data object BovedaCerrada : Exportacion
         data class Falla(val mensaje: String) : Exportacion
     }
@@ -60,7 +63,14 @@ class GestorRespaldo(private val gestor: GestorBoveda) {
 
         // Sacar todas las contrasenas de golpe es la operacion mas peligrosa de
         // la app. Se vuelve a pedir la maestra aunque la boveda ya este abierta.
-        if (!gestor.verificaMaestra(maestra)) return@withContext Exportacion.MaestraIncorrecta
+        if (!gestor.verificaMaestra(maestra)) {
+            // Al tercer fallo seguido el gestor cierra la boveda.
+            return@withContext if (gestor.abierta) {
+                Exportacion.MaestraIncorrecta
+            } else {
+                Exportacion.CerradaPorIntentos
+            }
+        }
 
         // Se exporta la boveda entera, papelera incluida, con el historial de
         // cada entrada. Un respaldo que solo llevara lo activo convertiria
@@ -143,9 +153,10 @@ class GestorRespaldo(private val gestor: GestorBoveda) {
     ): Importacion {
         val dao = db.credencialDao()
 
+        // Las dos ramas son una sola transaccion, y por tanto una sola escritura
+        // del archivo: si algo falla a mitad, la boveda queda como estaba.
         if (reemplazar) {
-            dao.vacia()
-            entrantes.forEach { dao.insertaConHistorial(it.credencial, it.historial) }
+            dao.reemplazaTodo(entrantes)
             return Importacion.Ok(entrantes.size, 0)
         }
 
@@ -159,8 +170,7 @@ class GestorRespaldo(private val gestor: GestorBoveda) {
             Respaldo.Entrada(it, historial[it.id].orEmpty())
         }
         val plan = Fusion.planifica(existentes, entrantes)
-        plan.nuevas.forEach { dao.insertaConHistorial(it.credencial, it.historial) }
-        plan.actualizadas.forEach { dao.reemplazaConHistorial(it.credencial, it.historial) }
+        dao.aplicaFusion(plan)
         return Importacion.Ok(plan.nuevas.size, plan.omitidas, plan.actualizadas.size)
     }
 }

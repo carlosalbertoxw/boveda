@@ -3,8 +3,8 @@
 Gestor de contraseñas para Android, sin conexión y sin comunicación con otras apps.
 Guardas una credencial, y cuando no recuerdas una entras, la ves o la copias. Tiene una
 [versión de escritorio](../boveda-desktop) en el mismo repositorio, con el mismo formato de
-respaldo; el código que comparten (criptografía, formato del respaldo, fusión y papelera) vive en
-[`boveda-nucleo/`](../boveda-nucleo).
+respaldo; el código que comparten (criptografía, formato del respaldo, fusión, papelera y freno a
+la fuerza bruta) vive en [`boveda-nucleo/`](../boveda-nucleo).
 
 - **Paquete:** `com.carlosalbertoxw.boveda`
 - **minSdk 26 · targetSdk 36 · compileSdk 37 · Kotlin + Jetpack Compose**
@@ -32,16 +32,18 @@ Las pruebas de la JVM, sin dispositivo (las del núcleo compartido se lanzan apa
 ```
 
 Las instrumentadas recorren el ciclo completo contra SQLCipher de verdad —incluida la
-migración del esquema, que es lo único capaz de perder datos en silencio—, así que piden un
-emulador o un teléfono conectado:
+migración del esquema, que es lo único capaz de perder datos en silencio— y manejan la app
+entera con compose-ui-test, así que piden un emulador o un teléfono conectado. El CI las corre
+en cada PR en un emulador con API 26 y otro con API 36:
 
 ```bash
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-Los analizadores: detekt revisa el estilo y la complejidad del Kotlin, y lint de Android lo
-propio de la plataforma, como usar una API que no existe en las versiones que la app soporta
-(minSdk 26). Los dos corren en el CI y lo hacen fallar:
+Los analizadores: detekt revisa el estilo, el formato y la complejidad del Kotlin, y lint de
+Android lo propio de la plataforma, como usar una API que no existe en las versiones que la app
+soporta (minSdk 26). Los dos corren en el CI y lo hacen fallar; `./gradlew :app:detekt
+--auto-correct` arregla solo casi todo lo de formato:
 
 ```bash
 ./gradlew :app:detekt :app:lintDebug
@@ -84,6 +86,31 @@ El APK sale en `app/build/outputs/apk/release/app-release.apk`. Sin
 Guarda el `.jks` y sus contraseñas fuera del proyecto y con respaldo — pierdes uno de los
 dos y pierdes la capacidad de actualizar la app.
 
+### Firmar en el CI
+
+[publica.yml](../.github/workflows/publica.yml) firma el APK de cada versión en el *environment*
+`publicacion` de GitHub, que pide aprobación manual y solo acepta tags `v*`: ni un PR ni una rama
+pueden llegar a la firma. El keystore vive ahí como cuatro secretos del environment, que se cargan
+una vez desde esta carpeta. `gh` pide cada valor sin que pase por el historial de la terminal:
+
+```bash
+base64 -w0 boveda-release.jks | gh secret set ANDROID_KEYSTORE_BASE64 --env publicacion
+gh secret set ANDROID_KEYSTORE_PASSWORD --env publicacion
+gh secret set ANDROID_KEY_ALIAS --env publicacion
+gh secret set ANDROID_KEY_PASSWORD --env publicacion
+```
+
+En macOS, `base64 -i boveda-release.jks` en lugar de `base64 -w0`. En PowerShell, el primero es
+este (`Resolve-Path` hace falta porque `[IO.File]` no usa la carpeta actual de PowerShell):
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path "boveda-release.jks"))) | gh secret set ANDROID_KEYSTORE_BASE64 --env publicacion
+```
+
+Si falta alguno, el job de firma se detiene y dice cuál. El CI comprueba la firma con
+`apksigner` y pone la huella SHA-256 del certificado en las notas del Release, para que quien
+instale pueda compararla con la de `apksigner verify --print-certs`.
+
 ---
 
 ## Cómo protege lo que guardas
@@ -106,7 +133,8 @@ caminos independientes a la misma frase.
 | PBKDF2-HMAC-SHA256, 600 000 iteraciones | Cada intento de adivinar cuesta trabajo real | [Kdf.kt](../boveda-nucleo/src/main/kotlin/com/carlosalbertoxw/boveda/seguridad/Kdf.kt) |
 | AES-256-GCM | Cifrado autenticado; la etiqueta es lo que verifica la contraseña | [Sobre.kt](../boveda-nucleo/src/main/kotlin/com/carlosalbertoxw/boveda/seguridad/Sobre.kt) |
 | Keystore con `setUserAuthenticationRequired` | El chip se niega a descifrar sin huella válida | [AlmacenBiometrico.kt](app/src/main/java/com/carlosalbertoxw/boveda/seguridad/AlmacenBiometrico.kt) |
-| Freno exponencial + borrado opcional | 3 intentos gratis, luego 15 s → 5 min | [GestorBoveda.kt](app/src/main/java/com/carlosalbertoxw/boveda/seguridad/GestorBoveda.kt) |
+| Freno exponencial + borrado opcional | 3 intentos gratis, luego 15 s → 5 min | [Freno.kt](../boveda-nucleo/src/main/kotlin/com/carlosalbertoxw/boveda/seguridad/Freno.kt) |
+| Tres fallos al volver a pedir la maestra cierran la bóveda | Al exportar, al cambiarla o al activar la huella | [Freno.kt](../boveda-nucleo/src/main/kotlin/com/carlosalbertoxw/boveda/seguridad/Freno.kt) |
 | Migraciones explícitas, nunca destructivas | `fallbackToDestructiveMigration` borraría la única copia que existe | [BovedaDatabase.kt](app/src/main/java/com/carlosalbertoxw/boveda/datos/BovedaDatabase.kt) |
 
 **La espera se mide con los dos relojes del sistema y se cruzan al leerla.** El monotónico no
@@ -117,8 +145,16 @@ saltea el castigo y atrasarla no lo alarga más allá del castigo más largo pos
 **Reiniciar a mitad de una espera la vuelve a empezar.** Tras un reinicio solo queda el reloj
 de pared, y no hay forma de distinguir el tiempo que de verdad pasó de un cambio de fecha: si
 se confiara en él, reiniciar y adelantar la fecha anularía el freno. Así que el castigo se arma
-otra vez entero, como mucho cinco minutos. Todo está probado en
+otra vez entero, como mucho cinco minutos. La lógica vive en el núcleo, la misma para las dos
+apps, y está probada en [FrenoTest](../boveda-nucleo/src/test/kotlin/com/carlosalbertoxw/boveda/FrenoTest.kt)
+y, contra las preferencias de verdad, en
 [CandadoTest](app/src/test/java/com/carlosalbertoxw/boveda/CandadoTest.kt).
+
+**Volver a pedir la maestra con la bóveda abierta tampoco sirve para probar contraseñas.**
+Exportar, cambiar la maestra y activar la huella la piden otra vez, porque quien agarra el
+teléfono desbloqueado no debe poder sacar todo de golpe ni dejarse un acceso permanente. Al
+tercer fallo seguido la bóveda se cierra, y para volver hay que desbloquearla, donde sí manda el
+freno. Esos fallos no cuentan para el borrado tras N intentos.
 
 **Las iteraciones se ponen al día solas.** Se guardan junto a la sal, y al desbloquear con la
 maestra —el único momento en que está en memoria— se vuelve a envolver la frase si el número
@@ -152,21 +188,23 @@ una pista extra para quien se lleve el archivo.
   escribes aquí.
 - **Los diálogos llevan las mismas defensas.** Un diálogo de Compose se pinta en su propia
   ventana y no hereda ni el anti-*tapjacking* ni la exclusión de autofill de la Activity, así
-  que se las aplica una por una `DialogoSeguro`. Es donde se teclea la maestra al exportar y
-  donde se confirma el borrado, o sea justo donde más falta hacen.
+  que se las aplica una por una `DialogoSeguro`. Es donde se teclea la maestra al exportar, al
+  cambiarla o al activar la huella, y donde se confirma el borrado, o sea justo donde más falta
+  hacen.
 - La contraseña nunca aparece en el listado ni en la papelera. Revelarla se vuelve a tapar
   sola a los 20 s.
 - **En el historial solo se puede descubrir una a la vez**: descubrir la siguiente tapa la
   anterior. Es la pantalla con más secretos por centímetro de la app, y verlos todos juntos
   no le sirve a nadie salvo a quien mire de reojo.
-- Cierre automático al pasar a segundo plano y por inactividad (configurable).
+- Cierre automático al pasar a segundo plano y por inactividad (configurable). Se mide con
+  `elapsedRealtime`, que sigue contando con el teléfono en reposo.
 
 ### Portapapeles
 
 Es el punto más débil de cualquier gestor: es el único momento en que el secreto sale de la
 app, y en Android es un buzón compartido. Se acota marcándolo como sensible (Android 13+ no
-lo muestra en la vista previa), borrándolo solo a los 30 s y comprobando antes que siga
-siendo nuestro para no pisarle al usuario algo que copió después.
+lo muestra en la vista previa), borrándolo solo a los 30 s (configurable en Ajustes) y
+comprobando antes que siga siendo nuestro para no pisarle al usuario algo que copió después.
 
 De lo copiado la app guarda su SHA-256, no el texto: para responder a "¿esto sigue siendo lo
 nuestro?" comparar huellas vale igual, y así no queda un segundo ejemplar de la contraseña
@@ -275,8 +313,10 @@ contraseña que la credencial ya no usa. `Respaldo.normaliza` deja exactamente u
 hace coincidir con la contraseña de la entrada, sin descartar nada de lo que el archivo traiga.
 
 **Cómo se usa.** Ajustes → Respaldo. Exportar pide la maestra otra vez (sacar todas las
-contraseñas de golpe es la operación más peligrosa de la app) más una contraseña para el
-archivo. Importar ofrece fusionar o reemplazar todo. Al fusionar se compara contra la bóveda
+contraseñas de golpe es la operación más peligrosa de la app; al tercer fallo seguido la bóveda
+se cierra) más una contraseña para el archivo. Importar ofrece fusionar o reemplazar todo, y las
+dos cosas son una sola transacción: si algo falla a mitad, la bóveda queda como estaba. Al
+fusionar se compara contra la bóveda
 entera, papelera incluida: si solo contara lo activo, importar dejaría una copia nueva al lado
 de la que acabas de borrar y el borrado se desharía solo. Lo que sigue en la papelera se
 recupera desde ahí, que es donde lo dejaste.
@@ -323,6 +363,9 @@ Vale más decirlo que fingir que no existe:
 - **Compose no permite borrar contraseñas de la memoria de los campos de texto**, porque
   `String` es inmutable. Fuera de la interfaz sí se usan `CharArray`/`ByteArray` y se
   sobreescriben con ceros al terminar.
+- **Con el atajo de huella activo, cualquier huella registrada en el teléfono abre la bóveda.**
+  Android no dice qué dedo se usó. Registrar una huella nueva destruye la llave, pero las que ya
+  estaban siguen sirviendo: si el teléfono tiene huellas de otra persona, mejor no activar el atajo.
 - **PBKDF2, no Argon2id.** Argon2id resistiría mejor a un atacante con GPU, pero exige una
   librería nativa de terceros. Se prefirió no ampliar la superficie de confianza. El número
   de iteraciones se guarda junto a la sal y se sube solo al desbloquear, así que las bóvedas
@@ -337,10 +380,10 @@ app/src/main/java/com/carlosalbertoxw/boveda/
 ├── AplicacionBoveda.kt      Estado del candado, colgado del proceso (no de la Activity)
 ├── MainActivity.kt          FLAG_SECURE, anti-tapjacking, inactividad
 ├── seguridad/
-│   ├── Reloj.kt             Los dos relojes, tras una interfaz (y por eso probables)
+│   ├── RelojSistema.kt      Los dos relojes de Android para el freno (la interfaz está en el núcleo)
 │   ├── AlmacenBiometrico.kt Llave del Keystore ligada a la huella
 │   ├── Biometria.kt         BiometricPrompt, siempre con CryptoObject
-│   ├── GestorBoveda.kt      Abrir, cerrar, cambiar maestra, borrar, freno a la fuerza bruta
+│   ├── GestorBoveda.kt      Abrir, cerrar, cambiar maestra, borrar; usa el freno del núcleo
 │   ├── PreferenciasBoveda.kt Sal, envolturas y ajustes
 │   └── Portapapeles.kt      Copiado sensible con borrado automático
 ├── datos/
@@ -359,8 +402,9 @@ app/src/main/java/com/carlosalbertoxw/boveda/
                              papelera, historial y ajustes
 ```
 
-El cifrado (`Sobre`, `Kdf`, `Generador`), el modelo (`Credencial`, `HistorialContrasena`), el
-formato del respaldo (`Respaldo`), la fusión (`Fusion`) y la papelera (`Papelera`) están en el
+El cifrado (`Sobre`, `Kdf`, `Generador`), el freno (`Freno`, `Reautenticacion`), el modelo
+(`Credencial`, `HistorialContrasena`), el formato del respaldo (`Respaldo`), la fusión (`Fusion`)
+y la papelera (`Papelera`) están en el
 [núcleo compartido](../boveda-nucleo), con sus pruebas. Room devuelve directamente los modelos
 del núcleo; las clases `*Fila` solo describen las tablas y sirven para insertar y actualizar.
 
@@ -369,8 +413,9 @@ método con nombre de `ModeloBoveda`, y los ajustes salen como estado observable
 
 ## Pruebas
 
-Las del núcleo (criptografía, formato del respaldo, fusión, historial, papelera, compatibilidad
-con la implementación de referencia) corren con `./gradlew :boveda-nucleo:test`. Las de esta app:
+Las del núcleo (criptografía, formato del respaldo, fusión, historial, papelera, freno,
+licencias y compatibilidad con la implementación de referencia) corren con
+`./gradlew :boveda-nucleo:test`. Las de esta app:
 
 | Suite | Qué cubre |
 |---|---|
@@ -378,6 +423,7 @@ con la implementación de referencia) corren con `./gradlew :boveda-nucleo:test`
 | `PreferenciasBovedaTest` | Que sal, iteraciones y sobre viajen siempre juntos, que es lo que separa una bóveda legible de una perdida |
 | `RespaldoAndroidTest` | El formato del respaldo con el org.json de Android, incluido el respaldo de referencia escrito con Node |
 | `FlujoBovedaTest` *(instrumentada)* | El ciclo completo contra SQLCipher real, incluido que el `.db` no contenga nada legible |
-| `FlujoRespaldoTest` *(instrumentada)* | Exportar y recuperar tras vaciar la bóveda, que la papelera y el historial vuelvan enteros, y que exportar exija la maestra |
+| `FlujoRespaldoTest` *(instrumentada)* | Exportar y recuperar tras vaciar la bóveda, que la papelera y el historial vuelvan enteros, que exportar exija la maestra y cierre la bóveda al tercer fallo, que reemplazar sea atómico, y el respaldo de referencia escrito con Node leído con el PBKDF2 del teléfono |
 | `FlujoPapeleraTest` *(instrumentada)* | Borrar, restaurar, purgar por plazo y mover la marca del historial, con transacciones de verdad |
 | `MigracionTest` *(instrumentada)* | Que pasar de la versión 1 a la 2 no pierda ninguna entrada y le abra historial a las que ya estaban |
+| `PantallasTest` *(instrumentada)* | La app entera con compose-ui-test: crear la bóveda solo con maestras que coinciden, la contraseña tapada que se vuelve a tapar sola, las licencias en Ajustes |

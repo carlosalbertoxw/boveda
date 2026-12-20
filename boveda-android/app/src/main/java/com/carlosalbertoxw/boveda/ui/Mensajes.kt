@@ -35,6 +35,8 @@ fun mensajeDe(contexto: Context, resultado: GestorRespaldo.Exportacion): String 
         contexto.getString(R.string.aviso_respaldo_creado, resultado.entradas)
     is GestorRespaldo.Exportacion.MaestraIncorrecta ->
         contexto.getString(R.string.aviso_respaldo_maestra_incorrecta)
+    is GestorRespaldo.Exportacion.CerradaPorIntentos ->
+        contexto.getString(R.string.aviso_cerrada_por_intentos)
     is GestorRespaldo.Exportacion.BovedaCerrada ->
         contexto.getString(R.string.aviso_respaldo_boveda_cerrada)
     is GestorRespaldo.Exportacion.Falla -> resultado.mensaje

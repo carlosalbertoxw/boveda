@@ -228,6 +228,27 @@ abstract class CredencialDao {
     open suspend fun insertaEnHistorial(entradas: List<HistorialContrasena>) =
         insertaFilasHistorial(entradas.map { it.aFila() })
 
+    // --- Importacion -------------------------------------------------------
+
+    /**
+     * Importar reemplazando: la boveda queda exactamente con lo que trae el
+     * respaldo, de una pieza. Antes era vaciar y luego insertar una a una, cada
+     * cosa en su transaccion, y un fallo a mitad dejaba la boveda a medio
+     * reemplazar.
+     */
+    @Transaction
+    open suspend fun reemplazaTodo(entradas: List<Respaldo.Entrada>) {
+        vacia()
+        entradas.forEach { insertaConHistorial(it.credencial, it.historial) }
+    }
+
+    /** Importar fusionando: lo nuevo y lo actualizado entran juntos o no entra nada. */
+    @Transaction
+    open suspend fun aplicaFusion(plan: Fusion.Plan) {
+        plan.nuevas.forEach { insertaConHistorial(it.credencial, it.historial) }
+        plan.actualizadas.forEach { reemplazaConHistorial(it.credencial, it.historial) }
+    }
+
     // --- Borrado total ----------------------------------------------------
 
     @Transaction

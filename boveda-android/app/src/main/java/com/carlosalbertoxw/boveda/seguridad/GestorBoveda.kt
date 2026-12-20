@@ -2,12 +2,12 @@ package com.carlosalbertoxw.boveda.seguridad
 
 import android.content.Context
 import com.carlosalbertoxw.boveda.R
+import com.carlosalbertoxw.boveda.datos.BovedaDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
-import com.carlosalbertoxw.boveda.datos.BovedaDatabase
 import java.security.GeneralSecurityException
 import javax.crypto.Cipher
 
@@ -20,9 +20,11 @@ sealed interface EstadoBoveda {
 
 sealed interface Apertura {
     data object Ok : Apertura
+
     /** Contrasena incorrecta. [esperaSegundos] > 0 cuando ademas entro el castigo. */
     data class Incorrecta(val fallos: Int, val esperaSegundos: Int) : Apertura
     data class EnEspera(val segundos: Int) : Apertura
+
     /** Se alcanzo el limite de intentos y la boveda se borro. */
     data object Borrada : Apertura
     data class Falla(val mensaje: String) : Apertura
@@ -44,10 +46,16 @@ sealed interface Apertura {
  */
 class GestorBoveda(
     private val app: Context,
-    private val reloj: Reloj = Reloj.Sistema
+    reloj: Reloj = RelojSistema
 ) {
 
     val prefs = PreferenciasBoveda(app)
+
+    /** El freno a la fuerza bruta del desbloqueo: la misma logica que escritorio, en el nucleo. */
+    private val freno = Freno(prefs, reloj)
+
+    /** Los fallos al volver a pedir la maestra con la boveda abierta. */
+    private val reautenticacion = Reautenticacion()
 
     private val _estado = MutableStateFlow<EstadoBoveda>(
         if (prefs.estaConfigurada) EstadoBoveda.Cerrada else EstadoBoveda.SinConfigurar
@@ -80,14 +88,15 @@ class GestorBoveda(
         // con la frase nueva. Se limpia para arrancar en limpio.
         BovedaDatabase.borraArchivos(app)
 
-        val frase = aHex(Sobre.aleatorio(32)).toByteArray(Charsets.UTF_8)
+        val aleatoria = Sobre.aleatorio(32)
+        val frase = enHex(aleatoria)
+        Sobre.borra(aleatoria)
         val sal = Sobre.aleatorio(Kdf.BYTES_SAL)
         val kek = Kdf.deriva(maestra, sal, Kdf.ITERACIONES)
         try {
             prefs.guardaEnvoltura(sal, Kdf.ITERACIONES, Sobre.cierra(kek, frase))
             prefs.sobreBiometrico = null
-            prefs.fallosSeguidos = 0
-            prefs.limpiaEspera()
+            freno.registraAcierto()
             AlmacenBiometrico.borraLlave()
         } finally {
             Sobre.borra(kek)
@@ -98,7 +107,7 @@ class GestorBoveda(
     // --- Desbloqueo ------------------------------------------------------
 
     suspend fun abreConMaestra(maestra: CharArray): Apertura = withContext(Dispatchers.Default) {
-        val espera = segundosDeEspera()
+        val espera = freno.segundosDeEspera()
         if (espera > 0) return@withContext Apertura.EnEspera(espera)
 
         val sal = prefs.sal
@@ -118,8 +127,7 @@ class GestorBoveda(
 
         if (frase == null) return@withContext registraFallo()
 
-        prefs.fallosSeguidos = 0
-        prefs.limpiaEspera()
+        freno.registraAcierto()
         // La maestra correcta esta en memoria justo ahora y en ningun otro
         // momento: es la unica ocasion de encarecer la derivacion sin pedirle
         // nada al usuario. Sin esto, una boveda creada hoy seguiria con las
@@ -160,8 +168,7 @@ class GestorBoveda(
                     texto(R.string.error_atajo_invalido)
                 )
             }
-            prefs.fallosSeguidos = 0
-            prefs.limpiaEspera()
+            freno.registraAcierto()
             abreBase(frase)
         }
 
@@ -178,6 +185,7 @@ class GestorBoveda(
             fraseViva?.let { Sobre.borra(it) }
             fraseViva = frase
         }
+        reautenticacion.reinicia()
         _estado.value = EstadoBoveda.Abierta(db)
         Apertura.Ok
     } catch (e: Exception) {
@@ -207,6 +215,7 @@ class GestorBoveda(
             fraseViva?.let { Sobre.borra(it) }
             fraseViva = null
         }
+        reautenticacion.reinicia()
     }
 
     // --- Mantenimiento ---------------------------------------------------
@@ -215,6 +224,9 @@ class GestorBoveda(
      * Cambiar la maestra no toca la base: se vuelve a envolver la misma frase
      * con una sal y una llave nuevas. Instantaneo, y sin ventana en la que los
      * datos queden a medio recifrar.
+     *
+     * Equivocarse con la actual cuenta como un fallo de reautenticacion: al
+     * tercero seguido la boveda se cierra (ver [anotaReautenticacion]).
      */
     suspend fun cambiaMaestra(actual: CharArray, nueva: CharArray): Boolean =
         withContext(Dispatchers.Default) {
@@ -228,7 +240,9 @@ class GestorBoveda(
                 null
             } finally {
                 Sobre.borra(kekVieja)
-            } ?: return@withContext false
+            }
+            anotaReautenticacion(frase != null)
+            if (frase == null) return@withContext false
 
             val salNueva = Sobre.aleatorio(Kdf.BYTES_SAL)
             val kekNueva = Kdf.deriva(nueva, salNueva, Kdf.ITERACIONES)
@@ -241,15 +255,19 @@ class GestorBoveda(
         }
 
     /**
-     * Comprueba la maestra sin abrir ni cerrar nada. Se usa para autorizar
-     * acciones graves con la boveda ya abierta —exportar todo, por ejemplo—,
+     * Comprueba la maestra sin abrir nada. Se usa para autorizar acciones
+     * graves con la boveda ya abierta —exportar todo o activar la huella—,
      * donde el atacante posible es alguien que agarro el telefono desbloqueado.
+     *
+     * Por eso mismo no puede servir para probar maestras sin limite: al tercer
+     * fallo seguido la boveda se cierra. Quien llama sabe que paso eso porque
+     * [abierta] pasa a false.
      */
     suspend fun verificaMaestra(maestra: CharArray): Boolean = withContext(Dispatchers.Default) {
         val sal = prefs.sal ?: return@withContext false
         val sobre = prefs.sobreMaestra ?: return@withContext false
         val kek = Kdf.deriva(maestra, sal, prefs.iteraciones)
-        try {
+        val correcta = try {
             Sobre.abre(kek, sobre).also { Sobre.borra(it) }
             true
         } catch (_: GeneralSecurityException) {
@@ -257,6 +275,18 @@ class GestorBoveda(
         } finally {
             Sobre.borra(kek)
         }
+        anotaReautenticacion(correcta)
+        correcta
+    }
+
+    /**
+     * Los dialogos que vuelven a pedir la maestra no pasan por el freno del
+     * desbloqueo, y no deben: la boveda esta abierta. Pero al tercer fallo
+     * seguido se cierra, y para volver hay que desbloquearla, donde el freno
+     * si manda. No cuenta para el borrado tras N fallos.
+     */
+    private fun anotaReautenticacion(correcta: Boolean) {
+        if (reautenticacion.anota(correcta)) bloquea()
     }
 
     /** Envuelve la frase viva con la llave del Keystore ya autenticada. */
@@ -287,94 +317,43 @@ class GestorBoveda(
     // --- Freno a la fuerza bruta -----------------------------------------
 
     /**
-     * Cuanto falta para volver a aceptar intentos, cruzando los dos relojes.
-     *
-     * El castigo se guarda medido con ambos y aqui se toma **el mayor de los
-     * dos restantes**: para volver a intentar hay que haber esperado tanto en
-     * el reloj monotonico como en el de pared. Adelantar la fecha del telefono
-     * no sirve, porque el monotonico sigue corriendo; y atrasarla tampoco
-     * alarga nada, porque ningun vencimiento puede pedir mas que el castigo mas
-     * largo ([CASTIGO_MAXIMO]): si el de pared pide mas, ese reloj se movio por
-     * debajo y no cuenta.
-     *
-     * **Reiniciar vuelve a empezar el castigo.** El monotonico se reinicia al
-     * apagar el telefono, y se nota porque de pronto pide mas de lo posible.
-     * Tras un reinicio solo queda el reloj de pared, y ese se puede adelantar a
-     * mano: no hay forma de distinguir el tiempo que de verdad paso de un
-     * cambio de fecha. Por eso el castigo se vuelve a armar completo desde ese
-     * momento, medido con el monotonico nuevo. Lo paga quien reinicia a mitad
-     * de una espera —como mucho [CASTIGO_MAXIMO] segundos— y a cambio reiniciar
-     * y tocar la fecha deja de ser una forma de saltarse el freno.
-     *
-     * Una espera ya cumplida se borra en cuanto se ve vencida, para que un
-     * reinicio posterior no la confunda con una pendiente.
-     *
-     * Las propiedades estan probadas en CandadoTest.
+     * Cuanto falta para volver a aceptar intentos. La logica —los dos relojes,
+     * el reinicio que vuelve a armar el castigo— vive en el nucleo ([Freno]) y
+     * es la misma que en escritorio; las propiedades estan probadas en
+     * FrenoTest y, contra las preferencias de verdad, en CandadoTest.
      */
-    fun segundosDeEspera(): Int {
-        val hastaMonotonico = prefs.esperaMonotonicaHasta
-        val hastaPared = prefs.esperaParedHasta
-        if (hastaMonotonico == 0L && hastaPared == 0L) return 0
+    fun segundosDeEspera(): Int = freno.segundosDeEspera()
 
-        val faltaMonotonico = hastaMonotonico - reloj.monotonico()
-        if (faltaMonotonico > CASTIGO_MAXIMO * 1000L) {
-            val castigo = castigo(prefs.fallosSeguidos)
-            if (castigo > 0) armaEspera(castigo) else prefs.limpiaEspera()
-            return castigo
-        }
-
-        val espera = maxOf(restante(faltaMonotonico), restante(hastaPared - reloj.pared()))
-        if (espera == 0) prefs.limpiaEspera()
-        return espera
-    }
-
-    private fun restante(milisegundos: Long): Int = when {
-        milisegundos <= 0L -> 0
-        // Mas que el castigo mas largo posible: este reloj miente, no cuenta.
-        milisegundos > CASTIGO_MAXIMO * 1000L -> 0
-        else -> ((milisegundos + 999) / 1000).toInt()
-    }
-
-    private fun armaEspera(segundos: Int) {
-        val milisegundos = segundos * 1000L
-        prefs.esperaMonotonicaHasta = reloj.monotonico() + milisegundos
-        prefs.esperaParedHasta = reloj.pared() + milisegundos
-    }
-
-    private fun registraFallo(): Apertura {
-        val fallos = prefs.fallosSeguidos + 1
-        prefs.fallosSeguidos = fallos
-
-        val limite = prefs.borrarTrasFallos
-        if (limite > 0 && fallos >= limite) {
+    private fun registraFallo(): Apertura = when (val fallo = freno.registraFallo()) {
+        is Freno.Fallo.Borrar -> {
             restablece()
-            return Apertura.Borrada
+            Apertura.Borrada
         }
-
-        val castigo = castigo(fallos)
-        if (castigo > 0) armaEspera(castigo)
-        return Apertura.Incorrecta(fallos, castigo)
-    }
-
-    /**
-     * Los primeros tres intentos salen gratis —uno se equivoca al teclear— y a
-     * partir de ahi la espera se duplica hasta cinco minutos. Con 600 000
-     * iteraciones de PBKDF2 por intento, probar un diccionario a mano deja de
-     * ser viable mucho antes de eso.
-     */
-    private fun castigo(fallos: Int): Int = when {
-        fallos <= 3 -> 0
-        fallos >= 9 -> CASTIGO_MAXIMO
-        else -> 15 shl (fallos - 4)
+        is Freno.Fallo.Castigo -> Apertura.Incorrecta(fallo.fallos, fallo.segundos)
     }
 
     private fun texto(id: Int): String = app.getString(id)
 
-    private fun aHex(bytes: ByteArray): String =
-        bytes.joinToString("") { "%02x".format(it) }
+    /**
+     * La frase de SQLCipher en hexadecimal, escrita directamente en bytes. Antes
+     * pasaba por un String (y por 32 mas, de dos caracteres cada uno), que no se
+     * pueden poner en ceros: justo lo que [BovedaDatabase.abre] evita al recibir
+     * la frase como ByteArray.
+     */
+    private fun enHex(bytes: ByteArray): ByteArray {
+        val salida = ByteArray(bytes.size * 2)
+        bytes.forEachIndexed { i, byte ->
+            val valor = byte.toInt() and 0xFF
+            salida[i * 2] = DIGITOS_HEX[valor ushr 4]
+            salida[i * 2 + 1] = DIGITOS_HEX[valor and 0x0F]
+        }
+        return salida
+    }
 
     companion object {
         /** Techo del castigo, y por tanto techo de cualquier espera posible. */
-        const val CASTIGO_MAXIMO = 300
+        const val CASTIGO_MAXIMO = Freno.CASTIGO_MAXIMO
+
+        private val DIGITOS_HEX = "0123456789abcdef".toByteArray(Charsets.US_ASCII)
     }
 }
