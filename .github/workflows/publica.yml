@@ -162,7 +162,14 @@ jobs:
           mkdir -p apk
           cp "$origen" "apk/boveda-$VERSION.apk"
           "$herramientas/apksigner" verify --verbose --print-certs "apk/boveda-$VERSION.apk" | tee apk/firma.txt
-          huella="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' apk/firma.txt)"
+          # apksigner escribe "Signer #1 certificate SHA-256 digest: ..." o, en
+          # las build-tools nuevas, "V3.0 Signer: certificate SHA-256 digest: ...".
+          # Se toma la primera, sea cual sea el formato.
+          huella="$(grep -m1 -oE 'certificate SHA-256 digest: [0-9a-f]{64}' apk/firma.txt | awk '{print $4}')"
+          if [ -z "$huella" ]; then
+            echo "::error::No se encontro la huella SHA-256 del certificado en la salida de apksigner."
+            exit 1
+          fi
           echo "huella=$huella" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
