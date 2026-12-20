@@ -9,7 +9,7 @@ cambio rompe algo que ya existía, por ejemplo un respaldo que deja de abrirse.
 **Cualquier cambio en el formato del respaldo se anota aquí**, con qué versiones pueden leer
 los archivos nuevos y cuáles los viejos.
 
-## [1.0.0] — sin publicar
+## [1.0.0] — 2026-12-20
 
 Primera versión publicada de las dos apps.
 
