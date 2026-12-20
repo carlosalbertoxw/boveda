@@ -83,10 +83,18 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y rpm
       - name: Pruebas e instaladores
         run: ./gradlew :boveda-nucleo:test test ${{ matrix.tareas }} --console=plain
+      # Solo los instaladores. Empaquetar deja tambien la app sin instalar en
+      # binaries/main/app/, con su runtime entero: un patron como main/*/*
+      # la atrapaba, y el Release salia con cientos de .jar y .dll sueltos.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: instaladores-${{ runner.os }}
-          path: boveda-desktop/build/compose/binaries/main/*/*
+          path: |
+            boveda-desktop/build/compose/binaries/main/msi/*.msi
+            boveda-desktop/build/compose/binaries/main/exe/*.exe
+            boveda-desktop/build/compose/binaries/main/dmg/*.dmg
+            boveda-desktop/build/compose/binaries/main/deb/*.deb
+            boveda-desktop/build/compose/binaries/main/rpm/*.rpm
           if-no-files-found: error
 
   apk:
@@ -182,10 +190,26 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: descargas
+      # Se publica exactamente un archivo de cada tipo. Si falta alguno o
+      # sobra cualquier cosa, el job falla antes de crear el Release: mejor un
+      # run en rojo que un Release incompleto o lleno de archivos sueltos.
       - name: Reunir los archivos y sus sumas
         run: |
           mkdir publicar
-          find descargas -type f -exec cp {} publicar/ \;
+          for tipo in msi exe dmg deb rpm apk; do
+            mapfile -t encontrados < <(find descargas -type f -name "*.$tipo")
+            if [ "${#encontrados[@]}" -ne 1 ]; then
+              echo "::error::Se esperaba un .$tipo y hay ${#encontrados[@]}: ${encontrados[*]}"
+              exit 1
+            fi
+            cp "${encontrados[0]}" publicar/
+          done
+          total="$(find descargas -type f | wc -l)"
+          if [ "$total" -ne 6 ]; then
+            echo "::error::Los artefactos traen $total archivos y deberian ser 6:"
+            find descargas -type f
+            exit 1
+          fi
           (cd publicar && sha256sum * > SHA256SUMS && cat SHA256SUMS)
 
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
