@@ -56,7 +56,7 @@ jobs:
       - name: Regenerar las sumas
         run: |
           (cd boveda-desktop && ./gradlew --write-verification-metadata sha256 --refresh-dependencies \
-            --no-configuration-cache help --console=plain)
+            --no-configuration-cache help checkRuntime createDistributable --console=plain)
           (cd boveda-android && ./gradlew --write-verification-metadata sha256 --refresh-dependencies \
             --no-configuration-cache help :app:assembleRelease :app:assembleDebug :app:compileDebugUnitTestKotlin \
             :app:assembleDebugAndroidTest :app:lintDebug :app:detekt --console=plain)

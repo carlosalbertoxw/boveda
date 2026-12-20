@@ -142,14 +142,16 @@ y Google Maven por HTTPS. A partir de ahí quedan fijadas.
 Para una dependencia que se añade a mano, se regeneran en local:
 
 ```bash
-cd boveda-desktop && ./gradlew --write-verification-metadata sha256 --refresh-dependencies --no-configuration-cache help
+cd boveda-desktop && ./gradlew --write-verification-metadata sha256 --refresh-dependencies --no-configuration-cache help checkRuntime createDistributable
 ```
 
 ```bash
 cd boveda-android && ./gradlew --write-verification-metadata sha256 --refresh-dependencies --no-configuration-cache help :app:assembleRelease :app:assembleDebug :app:compileDebugUnitTestKotlin :app:assembleDebugAndroidTest :app:lintDebug :app:detekt
 ```
 
-Las dos opciones del final no sobran. Con la caché de Gradle caliente, Gradle reutiliza los
+En escritorio hacen falta `checkRuntime` y `createDistributable`: empaquetar resuelve
+dependencias que nada más pide, y sin ellas la suma que falta solo aparece al publicar. Las dos
+opciones de refresco tampoco sobran. Con la caché de Gradle caliente, Gradle reutiliza los
 descriptores que ya tiene y no vuelve a pedir los `.pom` padre, así que sus sumas no se anotan; y
 con la caché de configuración, se salta resoluciones que solo ocurren al configurar. En las dos, la
 build pasa en local y falla en el CI, que empieza siempre con la caché vacía.
