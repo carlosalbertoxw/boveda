@@ -8,7 +8,10 @@
 # En main y cada semana, el resultado sube como alertas a la pestaña Security
 # del repositorio. En los PR solo falla si el PR trae una vulnerabilidad nueva.
 #
-# Las que se aceptan, con su motivo y su caducidad, estan en osv-scanner.toml.
+# Las que se aceptan, con su motivo y su caducidad, estan en el osv-scanner.toml
+# de la carpeta gradle/ de cada build, que OSV-Scanner lee solo. No se pasa con
+# --config a proposito: en los PR tambien escanea la rama base, y si alli no
+# existiera el archivo, --config haria fallar el escaneo.
 name: Vigilancia de dependencias
 
 on:
@@ -33,7 +36,6 @@ jobs:
       security-events: write
     with:
       scan-args: |-
-        --config=osv-scanner.toml
         --lockfile=boveda-android/gradle/verification-metadata.xml
         --lockfile=boveda-desktop/gradle/verification-metadata.xml
       fail-on-vuln: true
@@ -47,6 +49,5 @@ jobs:
       security-events: write
     with:
       scan-args: |-
-        --config=osv-scanner.toml
         --lockfile=boveda-android/gradle/verification-metadata.xml
         --lockfile=boveda-desktop/gradle/verification-metadata.xml

@@ -117,8 +117,9 @@ arregla solo). Todos esos checks son obligatorios para fusionar en `main`.
   dependencias, transitivas incluidas, leyendo los `verification-metadata.xml`: el grafo de
   dependencias de GitHub no ve las de Gradle, así que las alertas de Dependabot no las cubren. Las
   que encuentra aparecen en la pestaña *Security*. Las que se aceptan —hoy, solo las de herramientas
-  de build que no llegan a ninguna app— están en [osv-scanner.toml](osv-scanner.toml), cada una con
-  su motivo y una fecha de caducidad.
+  de build que no llegan a ninguna app— están en
+  [boveda-android/gradle/osv-scanner.toml](boveda-android/gradle/osv-scanner.toml), cada una con su
+  motivo y una fecha de caducidad.
 - [Dependabot](.github/dependabot.yml) propone cada semana **un solo PR** con todos los parches y
   versiones menores de las tres builds, y uno aparte por cada versión mayor.
   [dependabot-sumas.yml](.github/workflows/dependabot-sumas.yml) le añade las sumas de las
@@ -141,12 +142,17 @@ y Google Maven por HTTPS. A partir de ahí quedan fijadas.
 Para una dependencia que se añade a mano, se regeneran en local:
 
 ```bash
-cd boveda-desktop && ./gradlew --write-verification-metadata sha256 help
+cd boveda-desktop && ./gradlew --write-verification-metadata sha256 --refresh-dependencies --no-configuration-cache help
 ```
 
 ```bash
-cd boveda-android && ./gradlew --write-verification-metadata sha256 help :app:assembleRelease :app:assembleDebug :app:compileDebugUnitTestKotlin :app:assembleDebugAndroidTest :app:lintDebug :app:detekt
+cd boveda-android && ./gradlew --write-verification-metadata sha256 --refresh-dependencies --no-configuration-cache help :app:assembleRelease :app:assembleDebug :app:compileDebugUnitTestKotlin :app:assembleDebugAndroidTest :app:lintDebug :app:detekt
 ```
+
+Las dos opciones del final no sobran. Con la caché de Gradle caliente, Gradle reutiliza los
+descriptores que ya tiene y no vuelve a pedir los `.pom` padre, así que sus sumas no se anotan; y
+con la caché de configuración, se salta resoluciones que solo ocurren al configurar. En las dos, la
+build pasa en local y falla en el CI, que empieza siempre con la caché vacía.
 
 Las dos builds anotan las sumas de las tres plataformas aunque se generen en una sola: las
 librerías nativas de Compose en escritorio (configuración `todasLasPlataformas`) y `aapt2` en

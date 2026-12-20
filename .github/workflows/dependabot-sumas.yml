@@ -50,13 +50,16 @@ jobs:
 
       # Los mismos comandos que el README pide a mano. En Android hacen falta
       # tareas y no solo `help`: AGP resuelve parte de lo que usa (lint, R8,
-      # aapt2, las pruebas instrumentadas) solo al ejecutarlas.
+      # aapt2, las pruebas instrumentadas) solo al ejecutarlas. El runner
+      # empieza con la cache vacia; las dos opciones de refresco se dejan para
+      # que el comando sea el mismo que en local, donde si hacen falta.
       - name: Regenerar las sumas
         run: |
-          (cd boveda-desktop && ./gradlew --write-verification-metadata sha256 help --console=plain)
-          (cd boveda-android && ./gradlew --write-verification-metadata sha256 help :app:assembleRelease \
-            :app:assembleDebug :app:compileDebugUnitTestKotlin :app:assembleDebugAndroidTest :app:lintDebug \
-            :app:detekt --console=plain)
+          (cd boveda-desktop && ./gradlew --write-verification-metadata sha256 --refresh-dependencies \
+            --no-configuration-cache help --console=plain)
+          (cd boveda-android && ./gradlew --write-verification-metadata sha256 --refresh-dependencies \
+            --no-configuration-cache help :app:assembleRelease :app:assembleDebug :app:compileDebugUnitTestKotlin \
+            :app:assembleDebugAndroidTest :app:lintDebug :app:detekt --console=plain)
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
