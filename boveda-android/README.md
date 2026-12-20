@@ -7,7 +7,7 @@ respaldo; el código que comparten (criptografía, formato del respaldo, fusión
 la fuerza bruta) vive en [`boveda-nucleo/`](../boveda-nucleo).
 
 - **Paquete:** `com.carlosalbertoxw.boveda`
-- **minSdk 26 · targetSdk 36 · compileSdk 37 · Kotlin + Jetpack Compose**
+- **minSdk 26 · targetSdk 36 · compileSdk 37.1 · Kotlin + Jetpack Compose**
 
 ---
 
