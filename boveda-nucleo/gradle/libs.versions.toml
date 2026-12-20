@@ -1,7 +1,7 @@
 [versions]
 # La misma version de Kotlin que las dos apps: el nucleo se compila dentro de
 # sus builds y conviene que todo salga del mismo compilador.
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 # Solo para compilar y probar Respaldo. En Android org.json viene de fabrica
 # y en escritorio lo pone la propia app, asi que aqui va como compileOnly.
 json = "20260814"
