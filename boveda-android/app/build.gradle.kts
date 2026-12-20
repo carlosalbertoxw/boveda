@@ -28,10 +28,17 @@ val (mayor, menor, parche) = versionApp.split(".").map { it.toInt() }
 
 android {
     namespace = "com.carlosalbertoxw.boveda"
-    // Las librerias de AndroidX actuales piden compilar contra la 37. El
-    // targetSdk se queda en 36 hasta probar en un dispositivo los cambios de
-    // comportamiento de Android 17.
-    compileSdk = 37
+    // Compose 1.13 (foundation, animation y ui) pide compilar contra la 37.1,
+    // la primera version menor de Android 17: AGP rechaza la build si el
+    // compileSdk se queda por debajo. Compilar contra una API mas nueva solo
+    // deja usarla; no cambia el comportamiento de la app en el telefono. Eso lo
+    // decide el targetSdk, que se queda en 36 hasta probar en un dispositivo
+    // los cambios de comportamiento de Android 17.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "com.carlosalbertoxw.boveda"
@@ -192,8 +199,8 @@ dependencies {
     ksp(libs.androidx.room.compiler)
 
     implementation(libs.androidx.biometric)
-    // Debe ir explicito: sin el, biometric fija fragment en 1.2.5 y los
-    // launchers de ActivityResult truenan al abrirse. Ver libs.versions.toml.
+    // Explicito porque la app usa FragmentActivity directamente; sin el,
+    // quedaria el fragment de 2023 que trae biometric. Ver libs.versions.toml.
     implementation(libs.androidx.fragment)
     // El tema de la app hereda de Theme.AppCompat porque BiometricPrompt
     // infla su dialogo de huella con vistas de AppCompat en API 26-27.
