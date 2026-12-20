@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.carlosalbertoxw.boveda.AplicacionBoveda
 import com.carlosalbertoxw.boveda.R
 import com.carlosalbertoxw.boveda.datos.Credencial
+import com.carlosalbertoxw.boveda.seguridad.EstadoBoveda
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -16,7 +17,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import com.carlosalbertoxw.boveda.seguridad.EstadoBoveda
 
 /**
  * Lo borrado, aparte del modelo principal.

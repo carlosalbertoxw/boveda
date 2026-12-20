@@ -181,8 +181,10 @@ class BaseBoveda private constructor(
 
         private fun leeArchivo(archivo: Path, frase: ByteArray): Contenido {
             val bytes = Files.readAllBytes(archivo)
-            require(bytes.size > MAGIA.size + Sobre.BYTES_IV &&
-                bytes.copyOfRange(0, MAGIA.size).contentEquals(MAGIA)) { Textos.ERROR_BASE_ILEGIBLE }
+            require(
+                bytes.size > MAGIA.size + Sobre.BYTES_IV &&
+                    bytes.copyOfRange(0, MAGIA.size).contentEquals(MAGIA)
+            ) { Textos.ERROR_BASE_ILEGIBLE }
             val claro = Sobre.abre(frase, bytes.copyOfRange(MAGIA.size, bytes.size), AAD)
             try {
                 return migra(JSONObject(String(claro, Charsets.UTF_8)))

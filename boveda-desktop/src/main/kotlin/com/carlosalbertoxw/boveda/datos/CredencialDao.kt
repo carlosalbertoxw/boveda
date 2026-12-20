@@ -5,7 +5,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 /**
- * El acceso a la boveda. Misma API que el DAO de Room de la version de Android.
+ * El acceso a la boveda. La misma API que el DAO de Room de la version de
+ * Android, salvo los ladrillos de la importacion que alli componen las
+ * transacciones de [reemplazaTodo] y [aplicaFusion]: aqui cada una calcula el
+ * contenido final de una vez, y esos ladrillos son funciones privadas.
  *
  * Varias operaciones tienen que tocar las credenciales y el historial de una
  * sola pieza —mandar a la papelera, mover la marca del historial, borrar de
@@ -61,18 +64,7 @@ class CredencialDao internal constructor(private val base: BaseBoveda) {
      * que nunca estuvo ahi.
      */
     suspend fun inserta(credencial: Credencial): Long = base.transaccion { c ->
-        insertaEn(
-            c,
-            credencial,
-            listOf(
-                HistorialContrasena(
-                    credencialId = 0,
-                    contrasena = credencial.contrasena,
-                    creadoEn = credencial.actualizadoEn,
-                    actual = true
-                )
-            )
-        )
+        insertaEn(c, credencial, historialInicial(credencial))
     }
 
     /**
@@ -97,44 +89,6 @@ class CredencialDao internal constructor(private val base: BaseBoveda) {
             credenciales = credenciales,
             historial = desmarca(c.historial, credencial.id) + nueva,
             siguienteIdHistorial = c.siguienteIdHistorial + 1
-        ) to Unit
-    }
-
-    /**
-     * Mete una credencial con el historial que ya trae, en vez del que
-     * [inserta] abriria por su cuenta. Es el camino de la importacion: el
-     * respaldo trae las contrasenas viejas de cada entrada y seria absurdo
-     * tirarlas para anotar una sola.
-     *
-     * El historial entrante se reetiqueta con el id recien asignado y pierde el
-     * suyo: los ids del archivo no significan nada en esta base.
-     */
-    suspend fun insertaConHistorial(
-        credencial: Credencial,
-        historial: List<HistorialContrasena>
-    ): Long {
-        if (historial.isEmpty()) return inserta(credencial)
-        return base.transaccion { c -> insertaEn(c, credencial, historial) }
-    }
-
-    /**
-     * Sustituye una entrada que ya existe y su historial entero, de una pieza.
-     * Es el camino de la importacion cuando el archivo trae la misma cuenta
-     * con datos distintos ([GestorRespaldo.Fusion.combina]): la credencial y la
-     * marca de "actual" cambian juntas o no cambian.
-     */
-    suspend fun reemplazaConHistorial(
-        credencial: Credencial,
-        historial: List<HistorialContrasena>
-    ) = base.transaccion { c ->
-        if (c.credenciales.none { it.id == credencial.id }) return@transaccion c to Unit
-        val filas = historial.mapIndexed { i, h ->
-            h.copy(id = c.siguienteIdHistorial + i, credencialId = credencial.id)
-        }
-        c.copy(
-            credenciales = c.credenciales.map { if (it.id == credencial.id) credencial else it },
-            historial = c.historial.filterNot { it.credencialId == credencial.id } + filas,
-            siguienteIdHistorial = c.siguienteIdHistorial + filas.size
         ) to Unit
     }
 
@@ -221,6 +175,35 @@ class CredencialDao internal constructor(private val base: BaseBoveda) {
         c.copy(historial = c.historial - fila) to 1
     }
 
+    // --- Importacion -------------------------------------------------------
+
+    /**
+     * Importar reemplazando: la boveda queda exactamente con lo que trae el
+     * respaldo, en una sola transaccion y por tanto en una sola escritura del
+     * archivo. Antes era vaciar y luego insertar una a una: un fallo a mitad
+     * dejaba la boveda a medio reemplazar, y cada entrada reescribia y forzaba
+     * al disco el archivo entero.
+     *
+     * Los contadores se conservan, igual que en [vacia]: un id no se reusa.
+     */
+    suspend fun reemplazaTodo(entradas: List<Respaldo.Entrada>) = base.transaccion { c ->
+        var nuevo = c.copy(credenciales = emptyList(), historial = emptyList())
+        entradas.forEach {
+            nuevo = insertaEn(nuevo, it.credencial, it.historial.ifEmpty { historialInicial(it.credencial) }).first
+        }
+        nuevo to Unit
+    }
+
+    /** Importar fusionando: lo nuevo y lo actualizado entran juntos o no entra nada. */
+    suspend fun aplicaFusion(plan: Fusion.Plan) = base.transaccion { c ->
+        var nuevo = c
+        plan.nuevas.forEach {
+            nuevo = insertaEn(nuevo, it.credencial, it.historial.ifEmpty { historialInicial(it.credencial) }).first
+        }
+        plan.actualizadas.forEach { nuevo = reemplazaEn(nuevo, it.credencial, it.historial) }
+        nuevo to Unit
+    }
+
     // --- Borrado total ----------------------------------------------------
 
     suspend fun vacia() = base.transaccion { c ->
@@ -246,6 +229,36 @@ class CredencialDao internal constructor(private val base: BaseBoveda) {
             siguienteIdHistorial = c.siguienteIdHistorial + filas.size
         ) to id
     }
+
+    /**
+     * Sustituye una entrada que ya existe y su historial entero. Si la entrada
+     * no esta, devuelve el mismo contenido y no se escribe nada.
+     */
+    private fun reemplazaEn(
+        c: Contenido,
+        credencial: Credencial,
+        historial: List<HistorialContrasena>
+    ): Contenido {
+        if (c.credenciales.none { it.id == credencial.id }) return c
+        val filas = historial.mapIndexed { i, h ->
+            h.copy(id = c.siguienteIdHistorial + i, credencialId = credencial.id)
+        }
+        return c.copy(
+            credenciales = c.credenciales.map { if (it.id == credencial.id) credencial else it },
+            historial = c.historial.filterNot { it.credencialId == credencial.id } + filas,
+            siguienteIdHistorial = c.siguienteIdHistorial + filas.size
+        )
+    }
+
+    /** El historial con el que nace una entrada: su contrasena, ya marcada como actual. */
+    private fun historialInicial(credencial: Credencial) = listOf(
+        HistorialContrasena(
+            credencialId = 0,
+            contrasena = credencial.contrasena,
+            creadoEn = credencial.actualizadoEn,
+            actual = true
+        )
+    )
 
     private fun desmarca(historial: List<HistorialContrasena>, credencialId: Long) =
         historial.map { if (it.credencialId == credencialId && it.actual) it.copy(actual = false) else it }

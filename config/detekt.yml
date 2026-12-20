@@ -36,14 +36,15 @@ complexity:
     # moveria la lista de sitio.
     functionThreshold: 7
   # CredencialDao roza el limite y es a proposito: describe la capa de datos
-  # entera —dos tablas, sus listados, sus transacciones y los ladrillos
-  # privados de las que las tocan juntas—. Partirlo en dos DAO repartiria las
-  # transacciones entre ellos, que es exactamente lo que no puede pasar.
+  # entera —dos tablas, sus listados, sus transacciones, las de importar de
+  # una pieza y los ladrillos privados de las que las tocan juntas—. Partirlo
+  # en dos DAO repartiria las transacciones entre ellos, que es exactamente lo
+  # que no puede pasar.
   # Textos.kt es el strings.xml de escritorio: una funcion por texto con
   # parametros, todas en el mismo objeto a proposito.
   TooManyFunctions:
     excludes: ['**/test/**', '**/androidTest/**', '**/Textos.kt']
-    thresholdInClasses: 35
+    thresholdInClasses: 40
     thresholdInFiles: 35
     thresholdInObjects: 20
 
@@ -59,8 +60,10 @@ naming:
     constantPattern: '[A-Z][_A-Z0-9]*'
 
 performance:
-  # El unico spread del proyecto es addMigrations(*MIGRACIONES), que corre una
-  # vez al abrir la base sobre un arreglo hoy vacio.
+  # Los spreads del proyecto son addMigrations(*MIGRACIONES), que corre una vez
+  # al abrir la base sobre un arreglo de una sola migracion, la misma lista en
+  # MigracionTest y el paso de argumentos de formato a getString: ninguno esta
+  # en un camino caliente.
   SpreadOperator:
     active: false
 
@@ -71,4 +74,19 @@ exceptions:
   TooGenericExceptionCaught:
     active: false
   SwallowedException:
+    active: false
+
+formatting:
+  # Las reglas de ktlint que trae detekt-formatting comprueban en el CI el
+  # formato que fija .editorconfig: sangria, espacios, saltos de linea,
+  # imports ordenados y sin usar. `./gradlew detekt --auto-correct` arregla
+  # casi todo solo. Se apagan dos que aqui no senalan un problema real:
+  #  - MaximumLineLength repite la MaxLineLength de style, que ya mide 120 y
+  #    deja fuera las pruebas.
+  #  - MultiLineIfElse pide llaves en todo if/else de varias lineas, y este
+  #    proyecto escribe a proposito `if (x) a` / `else b` sin ellas cuando cada
+  #    rama es una sola expresion.
+  MaximumLineLength:
+    active: false
+  MultiLineIfElse:
     active: false

@@ -42,10 +42,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.delay
 import com.carlosalbertoxw.boveda.R
 import com.carlosalbertoxw.boveda.datos.Papelera
 import com.carlosalbertoxw.boveda.ui.ModeloBoveda
+import kotlinx.coroutines.delay
 import java.text.DateFormat
 import java.util.Date
 

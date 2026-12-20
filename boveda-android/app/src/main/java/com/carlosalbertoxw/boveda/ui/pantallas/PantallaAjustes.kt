@@ -62,6 +62,7 @@ fun PantallaAjustes(
     val huella by modelo.huellaActiva.collectAsStateWithLifecycle()
 
     var cambiandoMaestra by remember { mutableStateOf(false) }
+    var activandoHuella by remember { mutableStateOf(false) }
     var confirmandoBorrado by remember { mutableStateOf(false) }
     var viendoLicencias by remember { mutableStateOf(false) }
 
@@ -141,7 +142,9 @@ fun PantallaAjustes(
                 Interruptor(stringResource(R.string.ajustes_activado), huella) { activar ->
                     when {
                         !activar -> modelo.apagaHuella()
-                        actividad != null -> modelo.activaHuella(actividad)
+                        // Primero la maestra, despues la huella: ver
+                        // ModeloBoveda.activaHuella.
+                        actividad != null -> activandoHuella = true
                     }
                 }
             }
@@ -247,6 +250,16 @@ fun PantallaAjustes(
                 cambiandoMaestra = false
             },
             alCerrar = { cambiandoMaestra = false }
+        )
+    }
+
+    if (activandoHuella && actividad != null) {
+        DialogoMaestraParaHuella(
+            alConfirmar = { maestra ->
+                activandoHuella = false
+                modelo.activaHuella(actividad, maestra)
+            },
+            alCerrar = { activandoHuella = false }
         )
     }
 
@@ -368,6 +381,43 @@ private fun DialogoCambioMaestra(
         botonConfirmar = {
             TextButton(onClick = { alConfirmar(actual, nueva) }, enabled = valida) {
                 Text(stringResource(R.string.cambio_confirmar))
+            }
+        },
+        botonCancelar = {
+            TextButton(onClick = alCerrar) { Text(stringResource(R.string.cancelar)) }
+        }
+    )
+}
+
+@Composable
+private fun DialogoMaestraParaHuella(
+    alConfirmar: (String) -> Unit,
+    alCerrar: () -> Unit
+) {
+    var maestra by remember { mutableStateOf("") }
+
+    DialogoSeguro(
+        alCerrar = alCerrar,
+        titulo = { Text(stringResource(R.string.huella_activar_titulo)) },
+        contenido = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    stringResource(R.string.huella_maestra_explicacion),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                CampoSecreto(
+                    valor = maestra,
+                    alCambiar = { maestra = it },
+                    etiqueta = stringResource(R.string.contrasena_maestra),
+                    imeAction = ImeAction.Done,
+                    alEnviar = { if (maestra.isNotEmpty()) alConfirmar(maestra) }
+                )
+            }
+        },
+        botonConfirmar = {
+            TextButton(onClick = { alConfirmar(maestra) }, enabled = maestra.isNotEmpty()) {
+                Text(stringResource(R.string.huella_maestra_continuar))
             }
         },
         botonCancelar = {

@@ -1,6 +1,13 @@
 # Propone actualizaciones pequenas y frecuentes, en vez de dejar que el atraso
 # crezca hasta volverse una migracion. Las versiones viven en el
 # gradle/libs.versions.toml de cada build.
+#
+# Todo lo que sea parche o version menor va en UN solo PR por semana, para las
+# tres builds a la vez. Asi no hay varios PR tocando el mismo
+# verification-metadata.xml, que chocarian entre si en cuanto se fusionara el
+# primero, y el PR se fusiona solo si el CI queda en verde
+# (dependabot-automerge.yml, con las sumas que anota dependabot-sumas.yml).
+# Las versiones mayores llegan cada una en su PR y se revisan a mano.
 version: 2
 updates:
   - package-ecosystem: gradle
@@ -12,20 +19,15 @@ updates:
       interval: weekly
     open-pull-requests-limit: 10
     groups:
-      # Kotlin, KSP y el compilador de Compose tienen que subir juntos.
-      kotlin:
-        patterns:
-          - "org.jetbrains.kotlin*"
-          - "com.google.devtools.ksp*"
-      androidx:
-        patterns:
-          - "androidx.*"
-          - "com.android.*"
-      menores:
-        update-types:
-          - patch
+      semanal:
+        patterns: ["*"]
+        update-types: [minor, patch]
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      acciones:
+        patterns: ["*"]
+        update-types: [minor, patch]

@@ -170,7 +170,7 @@ class CandadoTest {
         assertEquals(0, gestor.segundosDeEspera())
     }
 
-    // --- SEG-01: los dos relojes -----------------------------------------
+    // --- Los dos relojes ------------------------------------------------
 
     @Test
     fun `reiniciar el telefono no convierte la espera en dias`() = runTest {

@@ -36,7 +36,12 @@ class RespaldoAndroidTest {
                 actualizadoEn = 1_700_000_500_000
             ),
             listOf(
-                HistorialContrasena(credencialId = 0, contrasena = "N0-la-adivinas #2026", creadoEn = 1_700_000_500_000, actual = true),
+                HistorialContrasena(
+                    credencialId = 0,
+                    contrasena = "N0-la-adivinas #2026",
+                    creadoEn = 1_700_000_500_000,
+                    actual = true
+                ),
                 HistorialContrasena(credencialId = 0, contrasena = "la vieja", creadoEn = 1_600_000_000_000)
             )
         ),

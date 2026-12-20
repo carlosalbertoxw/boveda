@@ -17,6 +17,20 @@ Ayuda mucho incluir:
 Recibirás respuesta en un plazo razonable. Una vez corregido, el fallo se describe en el
 [CHANGELOG](CHANGELOG.md) junto con la versión que lo arregla.
 
+## Cómo comprobar una versión descargada
+
+Cada versión se publica como un Release de este repositorio con un `SHA256SUMS` y una
+*attestation* de procedencia por archivo, que prueba que salió del CI de este repositorio y de
+ese tag. Antes de instalar:
+
+- `sha256sum -c SHA256SUMS` comprueba que los archivos no cambiaron.
+- `gh attestation verify <archivo> --repo carlosalbertoxw/boveda` comprueba de dónde salieron.
+- Para el APK, `apksigner verify --print-certs` debe dar la huella SHA-256 del certificado que
+  aparece en las notas del Release, la misma en todas las versiones.
+
+Un archivo que no pase alguna de las tres no debe instalarse; si lo encuentras publicado en algún
+sitio, repórtalo como una vulnerabilidad.
+
 ## Versiones que reciben correcciones
 
 Solo la última versión publicada de cada app. Las correcciones de seguridad no se portan a

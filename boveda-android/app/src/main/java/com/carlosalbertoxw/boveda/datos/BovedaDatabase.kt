@@ -83,8 +83,11 @@ abstract class BovedaDatabase : RoomDatabase() {
          * MigrationTestHelper. Si se sube la version sin migracion, Room lanza
          * IllegalStateException al abrir y el usuario ve "no se pudo abrir la
          * boveda" con sus datos intactos pero inalcanzables.
+         *
+         * Es `internal` y no privada para que MigracionTest pruebe exactamente
+         * esta lista: el ayudante de Room no ve las que se pasan al builder.
          */
-        private val MIGRACIONES: Array<Migration> = arrayOf(DE_1_A_2)
+        internal val MIGRACIONES: Array<Migration> = arrayOf(DE_1_A_2)
 
         /**
          * A diferencia de una app normal, esta base NO se abre al arrancar: se

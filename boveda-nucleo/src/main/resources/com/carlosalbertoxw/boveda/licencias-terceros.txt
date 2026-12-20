@@ -15,6 +15,29 @@ Android
 
 Escritorio
   - Compose Multiplatform y Skiko (JetBrains) .......... Apache 2.0
+    Skiko incluye código adaptado de The Android Open Source Project,
+    también bajo Apache 2.0.
+  - Skia (Google), el motor gráfico que Skiko lleva
+    dentro ............................................. BSD de 3 cláusulas (abajo)
+    Skia lleva compiladas dentro estas librerías de código abierto, cada
+    una con su propia licencia, cuyo texto completo está en la dirección
+    indicada:
+      · FreeType ........ FreeType License (FTL) o GPL v2
+                          https://freetype.org/license.html
+      · HarfBuzz ........ licencia "Old MIT"
+                          https://github.com/harfbuzz/harfbuzz/blob/main/COPYING
+      · ICU ............. Unicode License v3
+                          https://github.com/unicode-org/icu/blob/main/LICENSE
+      · libpng .......... PNG Reference Library License v2
+                          https://github.com/pnggroup/libpng/blob/libpng16/LICENSE
+      · zlib ............ licencia zlib
+                          https://zlib.net/zlib_license.html
+      · Expat ........... MIT
+                          https://github.com/libexpat/libexpat/blob/master/expat/COPYING
+      · libjpeg-turbo ... IJG, BSD de 3 cláusulas y zlib
+                          https://github.com/libjpeg-turbo/libjpeg-turbo/blob/main/LICENSE.md
+      · libwebp ......... BSD de 3 cláusulas
+                          https://chromium.googlesource.com/webm/libwebp/+/refs/heads/main/COPYING
   - JNA (Java Native Access) ........................... Apache 2.0
     (JNA se distribuye con licencia doble Apache 2.0 o LGPL 2.1; aquí se usa
     bajo Apache 2.0)
@@ -79,6 +102,41 @@ LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
 ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+================================================================================
+Skia — licencia BSD
+================================================================================
+
+Copyright (c) 2011 Google Inc. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+  * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+
+  * Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in
+    the documentation and/or other materials provided with the
+    distribution.
+
+  * Neither the name of the copyright holder nor the names of its
+    contributors may be used to endorse or promote products derived
+    from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
 ================================================================================

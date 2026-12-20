@@ -69,7 +69,7 @@ class MigracionTest {
         // exportado: si la migracion escrita a mano y la entidad no coinciden
         // —una columna de mas, un indice de menos—, falla aqui y no en el
         // telefono de alguien.
-        val nueva = ayudante.runMigrationsAndValidate(BASE, 2, true)
+        val nueva = ayudante.runMigrationsAndValidate(BASE, 2, true, *BovedaDatabase.MIGRACIONES)
 
         nueva.query("SELECT titulo, contrasena, eliminadoEn FROM credenciales ORDER BY titulo")
             .use { cursor ->
@@ -88,7 +88,7 @@ class MigracionTest {
             vieja.insert("credenciales", 0, fila("Banco", "carlos", "melon-42", 1_000L))
         }
 
-        val nueva = ayudante.runMigrationsAndValidate(BASE, 2, true)
+        val nueva = ayudante.runMigrationsAndValidate(BASE, 2, true, *BovedaDatabase.MIGRACIONES)
 
         // Sin esto, la contrasena que la entrada usa hoy —la que mas falta hace
         // tener anotada— seria la unica que nunca estuvo en el historial.

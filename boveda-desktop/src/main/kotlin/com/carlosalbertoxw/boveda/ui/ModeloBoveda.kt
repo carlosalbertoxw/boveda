@@ -257,8 +257,12 @@ class ModeloBoveda(private val aplicacion: AplicacionBoveda) : Modelo(aplicacion
         val n = nueva.toCharArray()
         try {
             avisos.muestra(
-                if (gestor.cambiaMaestra(a, n)) Textos.AVISO_MAESTRA_ACTUALIZADA
-                else Textos.AVISO_MAESTRA_INCORRECTA_ACTUAL
+                when {
+                    gestor.cambiaMaestra(a, n) -> Textos.AVISO_MAESTRA_ACTUALIZADA
+                    // Al tercer fallo seguido el gestor cierra la boveda.
+                    !gestor.abierta -> Textos.AVISO_CERRADA_POR_INTENTOS
+                    else -> Textos.AVISO_MAESTRA_INCORRECTA_ACTUAL
+                }
             )
         } finally {
             a.fill(' ')

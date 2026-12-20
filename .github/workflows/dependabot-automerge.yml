@@ -1,0 +1,37 @@
+# Fusiona solos los PR de Dependabot que solo traen parches y versiones
+# menores, en cuanto pasan todos los checks obligatorios de main: las pruebas
+# de escritorio en los tres sistemas, las de Android en la JVM y en el
+# emulador (API 26 y 36), lint, el release con R8 y CodeQL. Las versiones
+# mayores se quedan abiertas para revisarlas a mano.
+#
+# Esto no se salta nada: `gh pr merge --auto` solo programa la fusion, y es
+# la proteccion de main la que la retiene hasta que todo este en verde.
+name: Auto-merge de Dependabot
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  programa:
+    if: github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - id: metadatos
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      # En un PR agrupado, update-type es el salto mas grande de todo el grupo.
+      - name: Programar la fusión
+        if: >-
+          steps.metadatos.outputs.update-type == 'version-update:semver-patch' ||
+          steps.metadatos.outputs.update-type == 'version-update:semver-minor'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --auto --squash "$PR"

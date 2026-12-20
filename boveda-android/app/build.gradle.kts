@@ -104,8 +104,10 @@ android {
     sourceSets.getByName("androidTest").assets.directories.add("$projectDir/schemas")
 
     // El respaldo de referencia escrito con Node vive en el nucleo. Las pruebas
-    // de la JVM lo leen tambien aqui, con el org.json de Android.
+    // de la JVM lo leen tambien aqui, con el org.json de Android, y las
+    // instrumentadas lo leen en el telefono, con su proveedor de PBKDF2.
     sourceSets.getByName("test").resources.directories.add("$rootDir/../boveda-nucleo/src/test/resources")
+    sourceSets.getByName("androidTest").assets.directories.add("$rootDir/../boveda-nucleo/src/test/resources")
 
     testOptions {
         unitTests {
@@ -134,6 +136,33 @@ detekt {
     source.setFrom(files("src/main/java", "src/test/java", "src/androidTest/java"))
 }
 
+// AGP descarga aapt2 solo para el sistema en el que corre la build. Esta
+// configuracion no se usa para compilar: existe para que
+// `--write-verification-metadata` anote las sumas de las tres variantes, igual
+// que `todasLasPlataformas` en escritorio. Sin ella, el archivo generado en el
+// CI (Linux) haria fallar la verificacion en Windows y macOS, y al reves.
+//
+// La version de aapt2 es la de AGP mas un numero de compilacion que AGP lleva
+// dentro, en un recurso interno. Si una version futura lo mueve, se avisa y la
+// build sigue: la verificacion fallaria despues con un mensaje claro.
+val aapt2TodasLasPlataformas: Configuration by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+val versionAapt2: String? = com.android.build.api.dsl.ApplicationExtension::class.java.classLoader
+    .getResourceAsStream("com/android/build/gradle/internal/res/aapt2_version.properties")
+    ?.use { Properties().apply { load(it) }.getProperty("aapt2Version") }
+    ?.let { "${libs.versions.agp.get()}-$it" }
+if (versionAapt2 == null) {
+    logger.warn("No se encontro la version de aapt2 dentro de AGP: sus sumas solo se anotaran para este sistema.")
+} else {
+    dependencies {
+        listOf("linux", "osx", "windows").forEach { sistema ->
+            aapt2TodasLasPlataformas("com.android.tools.build:aapt2:$versionAapt2:$sistema")
+        }
+    }
+}
+
 dependencies {
     // Cripto, formato del respaldo, fusion y papelera: el mismo codigo que usa
     // la app de escritorio.
@@ -155,6 +184,9 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.androidx.navigation.compose)
+    // La misma version de kotlinx-serialization que pide room-testing: ver
+    // libs.versions.toml.
+    implementation(libs.kotlinx.serialization.core)
 
     implementation(libs.androidx.room.runtime)
     ksp(libs.androidx.room.compiler)
@@ -173,12 +205,16 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core.ktx)
 
-    // Las pruebas instrumentadas de este proyecto no tocan la interfaz: prueban
-    // el ciclo completo de la boveda contra SQLCipher de verdad, que es lo que
-    // no se puede hacer en la JVM. Por eso no hay espresso ni compose-ui-test:
-    // estaban declarados sin que existiera una sola prueba que los usara.
+    detektPlugins(libs.detekt.formatting)
+
+    // Las pruebas instrumentadas recorren el ciclo completo de la boveda contra
+    // SQLCipher de verdad, que es lo que no se puede hacer en la JVM, y las de
+    // PantallasTest manejan la app entera con compose-ui-test. No hace falta
+    // ui-test-manifest: se lanza MainActivity, no una actividad vacia.
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.test.core.ktx)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.ui.test.junit4)
     // Solo para MigrationTestHelper: migrar la base es lo unico de esta app que
     // puede perder datos del usuario en silencio, asi que se prueba de verdad.
     androidTestImplementation(libs.androidx.room.testing)

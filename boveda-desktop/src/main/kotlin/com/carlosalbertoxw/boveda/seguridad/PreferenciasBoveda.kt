@@ -19,7 +19,7 @@ import java.util.Properties
  * que es lo que en Android daba `commit()`: si el proceso muere a mitad, queda
  * la version anterior completa y no una mezcla.
  */
-class PreferenciasBoveda(directorio: Path) {
+class PreferenciasBoveda(directorio: Path) : EstadoFreno {
 
     private val archivo: Path = directorio.resolve(ARCHIVO)
     private val valores = Properties()
@@ -70,7 +70,7 @@ class PreferenciasBoveda(directorio: Path) {
         set(valor) = edita { it[AUTOBLOQUEO] = valor.toString() }
 
     /** Intentos fallidos tras los cuales se borra todo. 0 = nunca. */
-    var borrarTrasFallos: Int
+    override var borrarTrasFallos: Int
         get() = leeInt(BORRAR_TRAS, 0)
         set(valor) = edita { it[BORRAR_TRAS] = valor.toString() }
 
@@ -80,7 +80,7 @@ class PreferenciasBoveda(directorio: Path) {
 
     // --- Freno a la fuerza bruta ----------------------------------------
 
-    var fallosSeguidos: Int
+    override var fallosSeguidos: Int
         get() = leeInt(FALLOS, 0)
         set(valor) = edita { it[FALLOS] = valor.toString() }
 
@@ -90,15 +90,15 @@ class PreferenciasBoveda(directorio: Path) {
      * al apagar el equipo y el de pared lo mueve cambiar la fecha. Guardar
      * ambos permite cruzarlos al leerlos y detectar cual de los dos mintio.
      */
-    var esperaMonotonicaHasta: Long
+    override var esperaMonotonicaHasta: Long
         get() = leeLong(ESPERA_MONOTONICA)
         set(valor) = edita { it[ESPERA_MONOTONICA] = valor.toString() }
 
-    var esperaParedHasta: Long
+    override var esperaParedHasta: Long
         get() = leeLong(ESPERA_PARED)
         set(valor) = edita { it[ESPERA_PARED] = valor.toString() }
 
-    fun limpiaEspera() = edita {
+    override fun limpiaEspera() = edita {
         it[ESPERA_MONOTONICA] = "0"
         it[ESPERA_PARED] = "0"
     }

@@ -124,7 +124,7 @@ fun CampoSecreto(
         label = { Text(etiqueta) },
         singleLine = true,
         visualTransformation =
-            if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+        if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(
             keyboardType = KeyboardType.Password,
             imeAction = imeAction
@@ -137,7 +137,7 @@ fun CampoSecreto(
             IconButton(onClick = { visible = !visible }) {
                 Icon(
                     imageVector =
-                        if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                    if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                     contentDescription = stringResource(
                         if (visible) R.string.ocultar else R.string.mostrar
                     )
@@ -232,7 +232,12 @@ fun DialogoGenerador(alElegir: (String) -> Unit, alCerrar: () -> Unit) {
             }
         },
         botonConfirmar = {
-            TextButton(onClick = { alElegir(propuesta); alCerrar() }) {
+            TextButton(
+                onClick = {
+                    alElegir(propuesta)
+                    alCerrar()
+                }
+            ) {
                 Text(stringResource(R.string.generador_usar))
             }
         },

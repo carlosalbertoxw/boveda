@@ -4,23 +4,6 @@ import android.app.Application
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import com.carlosalbertoxw.boveda.AplicacionBoveda
 import com.carlosalbertoxw.boveda.R
 import com.carlosalbertoxw.boveda.datos.Credencial
@@ -31,6 +14,23 @@ import com.carlosalbertoxw.boveda.seguridad.Apertura
 import com.carlosalbertoxw.boveda.seguridad.Biometria
 import com.carlosalbertoxw.boveda.seguridad.EstadoBoveda
 import com.carlosalbertoxw.boveda.seguridad.Portapapeles
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.text.Normalizer
 
 /**
@@ -215,12 +215,37 @@ class ModeloBoveda(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /** Envuelve la frase de la base con una llave nueva ligada a la huella. */
-    fun activaHuella(actividad: FragmentActivity) {
+    /**
+     * Envuelve la frase de la base con una llave nueva ligada a la huella.
+     *
+     * Antes se pide la maestra, igual que al exportar: activar el atajo deja un
+     * acceso permanente a la boveda para cualquier huella registrada en el
+     * telefono, y quien tiene el telefono desbloqueado en la mano no tiene por
+     * que poder dejarselo.
+     */
+    fun activaHuella(actividad: FragmentActivity, maestra: String) {
         if (!Biometria.disponible(getApplication())) {
             avisos.muestra(texto(R.string.aviso_huella_no_disponible))
             return
         }
+        lanza {
+            val chars = maestra.toCharArray()
+            val correcta = try {
+                gestor.verificaMaestra(chars)
+            } finally {
+                chars.fill(' ')
+            }
+            when {
+                !correcta -> avisaMaestraIncorrecta(R.string.aviso_maestra_incorrecta)
+                // La actividad pudo recrearse mientras se derivaba la llave.
+                actividad.isFinishing || actividad.isDestroyed ->
+                    avisos.muestra(texto(R.string.aviso_huella_no_activada))
+                else -> pideHuellaParaActivar(actividad)
+            }
+        }
+    }
+
+    private fun pideHuellaParaActivar(actividad: FragmentActivity) {
         val cifrador = runCatching {
             AlmacenBiometrico.cifradorParaGuardar(getApplication())
         }.getOrNull()
@@ -361,16 +386,27 @@ class ModeloBoveda(app: Application) : AndroidViewModel(app) {
         val a = actual.toCharArray()
         val n = nueva.toCharArray()
         try {
-            avisos.muestra(
-                texto(
-                    if (gestor.cambiaMaestra(a, n)) R.string.aviso_maestra_actualizada
-                    else R.string.aviso_maestra_incorrecta_actual
-                )
-            )
+            if (gestor.cambiaMaestra(a, n)) {
+                avisos.muestra(texto(R.string.aviso_maestra_actualizada))
+            } else {
+                avisaMaestraIncorrecta(R.string.aviso_maestra_incorrecta_actual)
+            }
         } finally {
             a.fill(' ')
             n.fill(' ')
         }
+    }
+
+    /**
+     * Tras una maestra equivocada en un dialogo con la boveda abierta. Al tercer
+     * fallo seguido el gestor la cierra, y el aviso tiene que decir por que la
+     * pantalla volvio de golpe al desbloqueo.
+     */
+    private fun avisaMaestraIncorrecta(textoSiSigueAbierta: Int) {
+        _huellaActiva.value = gestor.prefs.biometricoActivo
+        avisos.muestra(
+            texto(if (gestor.abierta) textoSiSigueAbierta else R.string.aviso_cerrada_por_intentos)
+        )
     }
 
     fun restablece() {
