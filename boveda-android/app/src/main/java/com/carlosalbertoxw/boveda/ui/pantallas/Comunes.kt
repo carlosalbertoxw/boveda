@@ -20,6 +20,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -118,13 +119,22 @@ fun CampoSecreto(
 ) {
     var visible by remember { mutableStateOf(false) }
 
+    // Compose 1.13 da por obsoleto VisualTransformation, pero su relevo,
+    // OutlinedSecureTextField, no es el mismo campo con otro nombre: no deja
+    // copiar la contrasena ni cuando esta a la vista (hoy solo se bloquea
+    // tapada), y pide un TextFieldState en vez del String con el que trabajan
+    // las pantallas. El campo de escritorio es este mismo, asi que cambiarlo
+    // es una decision aparte y no un arreglo de avisos.
+    @Suppress("DEPRECATION")
+    val transformacion =
+        if (visible) VisualTransformation.None else PasswordVisualTransformation()
+
     OutlinedTextField(
         value = valor,
         onValueChange = alCambiar,
         label = { Text(etiqueta) },
         singleLine = true,
-        visualTransformation =
-        if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+        visualTransformation = transformacion,
         keyboardOptions = KeyboardOptions(
             keyboardType = KeyboardType.Password,
             imeAction = imeAction
@@ -183,7 +193,11 @@ fun MedidorFuerza(contrasena: String, modifier: Modifier = Modifier) {
 
 @Composable
 fun DialogoGenerador(alElegir: (String) -> Unit, alCerrar: () -> Unit) {
-    var largo by remember { mutableStateOf(20f) }
+    // El deslizador lleva su propio estado (el Slider de value y onValueChange
+    // esta obsoleto desde Compose 1.13), y el largo se lee de ahi: leerlo en
+    // la composicion es lo que la rehace, y con ella la propuesta, al moverlo.
+    val estadoLargo = remember { SliderState(value = 20f, steps = 55, trackRange = 8f..64f) }
+    val largo = estadoLargo.value
     var mayusculas by remember { mutableStateOf(true) }
     var digitos by remember { mutableStateOf(true) }
     var simbolos by remember { mutableStateOf(true) }
@@ -212,12 +226,9 @@ fun DialogoGenerador(alElegir: (String) -> Unit, alCerrar: () -> Unit) {
                 Spacer(Modifier.height(16.dp))
 
                 Text(stringResource(R.string.generador_largo, largo.toInt()))
-                Slider(
-                    value = largo,
-                    onValueChange = { largo = it },
-                    valueRange = 8f..64f,
-                    steps = 55
-                )
+                // Con onValueChange el estado no se mueve solo: hay que guardarle
+                // el valor que llega, ya ajustado al paso.
+                Slider(state = estadoLargo, onValueChange = { estadoLargo.value = it })
 
                 Interruptor(stringResource(R.string.generador_mayusculas), mayusculas) {
                     mayusculas = it
