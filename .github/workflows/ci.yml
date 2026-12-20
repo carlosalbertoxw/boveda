@@ -57,6 +57,13 @@ jobs:
       - name: Pruebas y análisis
         run: ./gradlew :boveda-nucleo:test :boveda-nucleo:detekt test detekt --console=plain
 
+      # La app empaquetada con su runtime, sin el instalador de cada sistema.
+      # Empaquetar resuelve dependencias que nada mas pide (checkRuntime baja
+      # una sonda del JDK): sin este paso, una suma que falte solo saldria al
+      # publicar, con el tag ya creado.
+      - name: Empaquetado
+        run: ./gradlew checkRuntime createDistributable --console=plain
+
   android:
     name: Android
     runs-on: ubuntu-latest
