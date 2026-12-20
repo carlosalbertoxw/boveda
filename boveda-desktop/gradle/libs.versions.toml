@@ -8,7 +8,7 @@ compose = "1.13.0"
 coroutines = "1.11.0"
 # org.json es la misma API que Android trae de fabrica. Usarla aqui mantiene el
 # formato del respaldo identico byte a byte, incluidos los espacios de toString(2).
-json = "20260814"
+json = "20261213"
 # Solo para pedirle a Windows que excluya la ventana de capturas de pantalla.
 jna = "5.19.1"
 junit = "4.13.2"
