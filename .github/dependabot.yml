@@ -22,6 +22,14 @@ updates:
       semanal:
         patterns: ["*"]
         update-types: [minor, patch]
+    ignore:
+      # CodeQL, obligatorio en main, todavia no sabe compilar Kotlin 2.5
+      # ("Kotlin version 2.5.0 is too recent"). Si entrara en el grupo, el
+      # grupo entero se quedaria en rojo. Se quita en cuanto codeql-action
+      # traiga un CodeQL que la soporte:
+      # https://github.com/github/codeql/issues/23167
+      - dependency-name: "org.jetbrains.kotlin.*"
+        versions: [">= 2.5.0"]
 
   - package-ecosystem: github-actions
     directory: /

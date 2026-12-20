@@ -2,7 +2,9 @@
 agp = "9.5.3"
 # La misma version de Kotlin que boveda-desktop y boveda-nucleo: el nucleo se
 # compila dentro de esta build y conviene que todo salga del mismo compilador.
-kotlin = "2.5.0"
+# No sube a 2.5 mientras CodeQL no la soporte: el analisis (obligatorio en
+# main) no compila con ella. Ver el ignore de .github/dependabot.yml.
+kotlin = "2.4.21"
 ksp = "2.3.16"
 coreKtx = "1.20.0"
 lifecycle = "2.11.0"
