@@ -19,6 +19,13 @@ updates:
       interval: weekly
     open-pull-requests-limit: 10
     groups:
+      # org.json numera sus versiones por fecha (20260814 -> 20261213), y
+      # Dependabot toma cada salto como una version mayor: sin este grupo
+      # llegaba en un PR por carpeta, que chocaban entre si en el
+      # verification-metadata.xml de escritorio. Aqui va en uno solo para las
+      # tres builds. Como "mayor", no se fusiona solo: se revisa a mano.
+      org-json:
+        patterns: ["org.json:json"]
       semanal:
         patterns: ["*"]
         update-types: [minor, patch]

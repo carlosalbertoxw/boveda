@@ -6,7 +6,7 @@
 kotlin = "2.4.21"
 # Solo para compilar y probar Respaldo. En Android org.json viene de fabrica
 # y en escritorio lo pone la propia app, asi que aqui va como compileOnly.
-json = "20260814"
+json = "20261213"
 junit = "4.13.2"
 detekt = "1.23.8"
 
