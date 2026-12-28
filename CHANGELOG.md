@@ -11,7 +11,7 @@ los archivos nuevos y cuáles los viejos.
 
 ## [Sin publicar]
 
-## [1.1.0] — 2026-12-27
+## [1.1.0] — 2026-12-28
 
 Sincronización entre equipos por la red local.
 
@@ -45,6 +45,8 @@ Sincronización entre equipos por la red local.
   encima, o exporta antes un respaldo y guárdalo en otra carpeta.
 - Vuelve la versión sin instalador para Windows, macOS y Linux, ahora en un solo archivo comprimido
   por sistema: se descomprime y se abre.
+- Los avisos de abajo se quedan a la vista. Se borraban nada más salir, así que exportar o importar un
+  respaldo parecía no hacer nada, hubiera salido bien o mal.
 
 ### Seguridad
 

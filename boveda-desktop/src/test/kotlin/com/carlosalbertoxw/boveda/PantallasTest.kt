@@ -1,5 +1,6 @@
 package com.carlosalbertoxw.boveda
 
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -16,6 +17,7 @@ import com.carlosalbertoxw.boveda.datos.Credencial
 import com.carlosalbertoxw.boveda.escritorio.ServidorHttps
 import com.carlosalbertoxw.boveda.seguridad.EstadoBoveda
 import com.carlosalbertoxw.boveda.ui.ModeloBoveda
+import com.carlosalbertoxw.boveda.ui.ModeloRespaldo
 import com.carlosalbertoxw.boveda.ui.RaizBoveda
 import com.carlosalbertoxw.boveda.ui.pantallas.PantallaAjustes
 import com.carlosalbertoxw.boveda.ui.pantallas.PantallaAlta
@@ -27,12 +29,14 @@ import com.carlosalbertoxw.boveda.ui.tema.TemaBoveda
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.net.InetAddress
+import java.nio.file.Files
 
 /**
  * Las protecciones que viven en la interfaz y no en las capas de abajo.
@@ -128,6 +132,35 @@ class PantallasTest {
         onNodeWithText("no «${BaseBoveda.NOMBRE}»", substring = true).assertExists()
         onNodeWithText(Textos.ALTA_CREAR).assertDoesNotExist()
     }
+
+    /**
+     * Mira la barra y no el buzon: un aviso que llega al buzon y se borra antes de
+     * pintarse deja a quien exporta sin saber si tiene respaldo.
+     */
+    @Test
+    fun `exportar dice en pantalla si salio bien o mal`() = runComposeUiTest {
+        bovedaConUnaEntrada()
+        val respaldo = ModeloRespaldo(aplicacion)
+        val destino = carpeta.root.toPath().resolve("respaldo.json")
+        setContent { TemaBoveda { RaizBoveda(aplicacion, modelo) } }
+
+        respaldo.exporta(destino, "no es la maestra", "clave del archivo")
+        waitUntil(timeoutMillis = 30_000) { seVe(Textos.AVISO_RESPALDO_MAESTRA_INCORRECTA) }
+        assertFalse(Files.exists(destino))
+
+        respaldo.exporta(destino, maestra, "clave del archivo")
+        waitUntil(timeoutMillis = 30_000) { seVe(Textos.avisoRespaldoCreado(1)) }
+        waitForIdle()
+        assertTrue("el aviso tiene que quedarse a la vista", seVe(Textos.avisoRespaldoCreado(1)))
+        assertTrue(Files.exists(destino))
+
+        mainClock.advanceTimeBy(15_000)
+        assertFalse("y quitarse solo", seVe(Textos.avisoRespaldoCreado(1)))
+        respaldo.libera()
+    }
+
+    private fun ComposeUiTest.seVe(texto: String) =
+        onAllNodes(hasText(texto)).fetchSemanticsNodes().isNotEmpty()
 
     @Test
     fun `los fallos recientes se ven y se borran desde ajustes`() = runComposeUiTest {

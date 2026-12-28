@@ -63,8 +63,10 @@ fun RaizBoveda(aplicacion: AplicacionBoveda, modelo: ModeloBoveda) {
 
     LaunchedEffect(aviso) {
         aviso?.let {
-            aplicacion.avisos.limpia()
+            // Despues y no antes: vaciar el buzon relanza este efecto, y el aviso se
+            // quitaria sin que diera tiempo a verlo.
             barra.showSnackbar(it)
+            aplicacion.avisos.limpia()
         }
     }
 
