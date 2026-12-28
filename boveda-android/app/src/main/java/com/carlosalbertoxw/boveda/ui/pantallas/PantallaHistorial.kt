@@ -11,11 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,8 +34,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.carlosalbertoxw.boveda.R
+import com.carlosalbertoxw.boveda.Trazo
 import com.carlosalbertoxw.boveda.datos.HistorialContrasena
 import com.carlosalbertoxw.boveda.ui.ModeloBoveda
+import com.carlosalbertoxw.boveda.ui.tema.imagen
 import kotlinx.coroutines.delay
 import java.text.DateFormat
 import java.util.Date
@@ -82,7 +79,7 @@ fun PantallaHistorial(modelo: ModeloBoveda, id: Long, alVolver: () -> Unit) {
                 navigationIcon = {
                     IconButton(onClick = alVolver) {
                         Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
+                            Trazo.VOLVER.imagen,
                             contentDescription = stringResource(R.string.volver)
                         )
                     }
@@ -203,7 +200,7 @@ private fun FichaHistorial(
                 )
                 IconButton(onClick = alAlternar) {
                     Icon(
-                        if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                        if (visible) Trazo.OCULTAR.imagen else Trazo.VER.imagen,
                         contentDescription = stringResource(
                             if (visible) R.string.ocultar else R.string.mostrar
                         )
@@ -211,7 +208,7 @@ private fun FichaHistorial(
                 }
                 IconButton(onClick = alCopiar) {
                     Icon(
-                        Icons.Filled.ContentCopy,
+                        Trazo.COPIAR.imagen,
                         contentDescription = stringResource(R.string.copiar)
                     )
                 }

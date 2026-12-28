@@ -56,6 +56,11 @@ effectiveUntil = 2027-03-19
 reason = "BouncyCastle bcprov (ASN.1): solo en herramientas de build; la app no procesa ASN.1."
 
 [[IgnoredVulns]]
+id = "GHSA-cggx-vw4r-j93f"
+effectiveUntil = 2027-03-19
+reason = "BouncyCastle bcprov 1.80.2 (CVE-2026-12860): solo en herramientas de build; la app usa la criptografia de la plataforma."
+
+[[IgnoredVulns]]
 id = "GHSA-2363-cqg2-863c"
 effectiveUntil = 2027-03-19
 reason = "jdom2 (XXE): solo en lint y AGP, que leen los XML de este repositorio."

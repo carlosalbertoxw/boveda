@@ -9,6 +9,51 @@ cambio rompe algo que ya existía, por ejemplo un respaldo que deja de abrirse.
 **Cualquier cambio en el formato del respaldo se anota aquí**, con qué versiones pueden leer
 los archivos nuevos y cuáles los viejos.
 
+## [Sin publicar]
+
+### Android y escritorio
+
+- **Sincronización entre equipos por la red local**, sin internet ni servidores. Una computadora hace
+  de principal; los teléfonos y otras computadoras se vinculan con un QR. Cada equipo
+  guarda siempre en su copia, con conexión o sin ella, y se pone al día al encontrar a la principal: si
+  los dos cambiaron la misma entrada se juntan los cambios, y la contraseña que no gana queda en el
+  historial. Está apagada hasta que se activa en Ajustes › Sincronización. Ver [docs/sincronizacion.md](docs/sincronizacion.md).
+- Si los dos equipos cambiaron las notas de la misma entrada, se conservan las dos.
+- Si la principal vuelve a una copia vieja de su archivo, recupera de los demás equipos lo que había
+  perdido, en vez de hacérselo perder también a ellos.
+- **Si falta uno de los archivos de la bóveda, la app dice cuál.** Antes se veía como una bóveda vacía o
+  por estrenar, y crear otra podía pisar lo que quedaba.
+- Ajustes › **Fallos recientes**: cuándo falló algo, qué se estaba haciendo y el tipo de error. Nunca
+  datos de la bóveda, y no sale del equipo.
+- El editor ya no se cierra hasta que la entrada quedó guardada, y avisa si otro equipo la cambió
+  mientras tanto en vez de guardar encima.
+- Al abrir la bóveda por primera vez se actualiza su estructura a la versión 3, sin perder nada.
+  Una versión 1.0.x ya no puede abrirla después: para volver atrás hace falta un respaldo.
+
+### Escritorio
+
+- **Windows: desinstalar la 1.0.0 borra la bóveda.** Se instalaba en la misma carpeta que los datos y su
+  desinstalador la vacía entera. Desde esta versión la app va en `%LOCALAPPDATA%\BovedaApp`, y al
+  actualizar desde la 1.0.0 los datos se conservan. **No desinstales la 1.0.0 a mano:** instala esta
+  encima, o exporta antes un respaldo y guárdalo en otra carpeta.
+- Vuelve la versión sin instalador para Windows, macOS y Linux, ahora en un solo archivo comprimido
+  por sistema: se descomprime y se abre.
+
+### Seguridad
+
+- Android: la bóveda se cierra en segundo plano al cumplirse el plazo. Antes se cerraba al volver a la
+  app, y mientras tanto la frase seguía en memoria.
+- El código para vincular un equipo solo se acepta si lleva a la red local.
+- Los avisos de error ya no repiten el mensaje interno del sistema.
+- Cada versión publica la lista de componentes de terceros que lleva cada app (SBOM).
+- Android: la app pide ahora el permiso de internet, que en Android es el mismo que el de la red
+  local, y el de cámara al abrir el escáner. Un teléfono que no se conecta a una principal no abre
+  ninguna conexión.
+
+### Formato del respaldo
+
+- Sin cambios: sigue en la versión 2.
+
 ## [1.0.0] — 2026-12-20
 
 Primera versión publicada de las dos apps.

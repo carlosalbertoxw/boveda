@@ -21,9 +21,16 @@ java {
 }
 
 dependencies {
-    // Android ya trae org.json en el sistema; meter la libreria en el APK
+    // Para Respaldo. Android ya trae org.json en el sistema; meter la libreria en el APK
     // chocaria con esas clases. Cada app pone la suya.
     compileOnly(libs.json)
+
+    // La sincronizacion espera novedades, reintenta y guarda por turnos. Las dos
+    // apps ya traian las corrutinas.
+    implementation(libs.kotlinx.coroutines.core)
+    // El codigo QR con el que se vincula un equipo: escritorio lo dibuja y el
+    // telefono lo lee. Java puro, sin servicios de Google ni conexion.
+    implementation(libs.zxing.core)
 
     testImplementation(libs.junit)
     testImplementation(libs.json)

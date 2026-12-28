@@ -9,6 +9,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -35,7 +36,7 @@ class FlujoPapeleraTest {
 
     @Before
     fun arranca() {
-        base = BaseBoveda.abre(carpeta.root.toPath(), frase.copyOf())
+        base = BaseBoveda.crea(carpeta.root.toPath(), frase.copyOf())
     }
 
     /**
@@ -224,6 +225,6 @@ class FlujoPapeleraTest {
 
         // Una pantalla que se quedo con el id viejo no puede acabar mostrando
         // otra entrada distinta.
-        assertTrue(segunda > primera)
+        assertNotEquals(primera, segunda)
     }
 }

@@ -11,9 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -37,9 +34,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.carlosalbertoxw.boveda.R
+import com.carlosalbertoxw.boveda.Trazo
 import com.carlosalbertoxw.boveda.datos.Credencial
 import com.carlosalbertoxw.boveda.datos.Papelera
 import com.carlosalbertoxw.boveda.ui.ModeloPapelera
+import com.carlosalbertoxw.boveda.ui.tema.imagen
 
 /**
  * Lo borrado, mientras dura el plazo.
@@ -64,7 +63,7 @@ fun PantallaPapelera(alVolver: () -> Unit, modelo: ModeloPapelera = viewModel())
                 navigationIcon = {
                     IconButton(onClick = alVolver) {
                         Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
+                            Trazo.VOLVER.imagen,
                             contentDescription = stringResource(R.string.volver)
                         )
                     }
@@ -73,7 +72,7 @@ fun PantallaPapelera(alVolver: () -> Unit, modelo: ModeloPapelera = viewModel())
                     if (entradas.isNotEmpty()) {
                         IconButton(onClick = { confirmaVaciado = true }) {
                             Icon(
-                                Icons.Filled.DeleteForever,
+                                Trazo.BORRAR_PARA_SIEMPRE.imagen,
                                 contentDescription = stringResource(R.string.papelera_vaciar)
                             )
                         }

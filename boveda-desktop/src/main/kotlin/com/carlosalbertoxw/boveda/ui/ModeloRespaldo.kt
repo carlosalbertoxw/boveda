@@ -12,7 +12,7 @@ import java.nio.file.Path
  * reemplazar—, asi que se lleva su propio estado. Los mensajes van al buzon
  * compartido ([Avisos]).
  */
-class ModeloRespaldo(private val aplicacion: AplicacionBoveda) : Modelo(aplicacion.avisos) {
+class ModeloRespaldo(private val aplicacion: AplicacionBoveda) : Modelo(aplicacion) {
 
     private val avisos = aplicacion.avisos
     private val respaldo = GestorRespaldo(aplicacion.gestor)

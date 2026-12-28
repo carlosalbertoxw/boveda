@@ -170,6 +170,9 @@ if (versionAapt2 == null) {
     }
 }
 
+// Que lleva dentro lo que se publica: ./gradlew :app:sbom
+apply(from = "../../config/sbom.gradle.kts")
+
 dependencies {
     // Cripto, formato del respaldo, fusion y papelera: el mismo codigo que usa
     // la app de escritorio.
@@ -189,7 +192,6 @@ dependencies {
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.material3)
-    implementation(libs.androidx.material.icons.extended)
     implementation(libs.androidx.navigation.compose)
     // La misma version de kotlinx-serialization que pide room-testing: ver
     // libs.versions.toml.
@@ -206,6 +208,10 @@ dependencies {
     // infla su dialogo de huella con vistas de AppCompat en API 26-27.
     implementation(libs.androidx.appcompat)
     implementation(libs.sqlcipher.android)
+
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

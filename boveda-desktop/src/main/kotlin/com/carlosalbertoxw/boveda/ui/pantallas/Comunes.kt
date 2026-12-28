@@ -19,10 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,6 +30,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -55,8 +52,10 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.carlosalbertoxw.boveda.Textos
+import com.carlosalbertoxw.boveda.Trazo
 import com.carlosalbertoxw.boveda.seguridad.Generador
 import com.carlosalbertoxw.boveda.seguridad.Kdf
+import com.carlosalbertoxw.boveda.ui.tema.imagen
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -137,10 +136,21 @@ fun BoxScope.BarraDeLista(estado: LazyListState) {
 
 private val ANCHO_BARRA = 8.dp
 
+/** [accion], pero sin hacer nada si para cuando se llame esta pantalla ya no esta. */
+@Composable
+fun mientrasSigaAqui(accion: () -> Unit): () -> Unit {
+    val vigente = remember { arrayOf<(() -> Unit)?>(null) }
+    DisposableEffect(accion) {
+        vigente[0] = accion
+        onDispose { vigente[0] = null }
+    }
+    return remember { { vigente[0]?.invoke() } }
+}
+
 @Composable
 fun BotonVolver(alVolver: () -> Unit) {
     IconButton(onClick = alVolver) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = Textos.VOLVER)
+        Icon(Trazo.VOLVER.imagen, contentDescription = Textos.VOLVER)
     }
 }
 
@@ -185,7 +195,7 @@ fun CampoSecreto(
         trailingIcon = {
             IconButton(onClick = { visible = !visible }) {
                 Icon(
-                    imageVector = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                    imageVector = if (visible) Trazo.OCULTAR.imagen else Trazo.VER.imagen,
                     contentDescription = if (visible) Textos.OCULTAR else Textos.MOSTRAR
                 )
             }

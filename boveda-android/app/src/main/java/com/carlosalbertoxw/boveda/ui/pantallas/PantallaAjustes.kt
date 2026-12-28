@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,14 +41,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.carlosalbertoxw.boveda.Licencias
 import com.carlosalbertoxw.boveda.R
+import com.carlosalbertoxw.boveda.Trazo
 import com.carlosalbertoxw.boveda.datos.Respaldo
 import com.carlosalbertoxw.boveda.ui.ModeloBoveda
 import com.carlosalbertoxw.boveda.ui.ModeloRespaldo
+import com.carlosalbertoxw.boveda.ui.tema.imagen
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantallaAjustes(
     modelo: ModeloBoveda,
+    alSincronizar: () -> Unit,
     alVolver: () -> Unit,
     respaldo: ModeloRespaldo = viewModel()
 ) {
@@ -65,6 +66,8 @@ fun PantallaAjustes(
     var activandoHuella by remember { mutableStateOf(false) }
     var confirmandoBorrado by remember { mutableStateOf(false) }
     var viendoLicencias by remember { mutableStateOf(false) }
+    // El texto que se esta viendo, o null con el dialogo cerrado.
+    var fallos by remember { mutableStateOf<String?>(null) }
 
     // Primero se elige el archivo y solo despues se piden las contrasenas: asi
     // ningun secreto queda esperando en memoria mientras el selector del
@@ -87,7 +90,7 @@ fun PantallaAjustes(
                 navigationIcon = {
                     IconButton(onClick = alVolver) {
                         Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
+                            Trazo.VOLVER.imagen,
                             contentDescription = stringResource(R.string.volver)
                         )
                     }
@@ -103,6 +106,15 @@ fun PantallaAjustes(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            Seccion(
+                stringResource(R.string.sincro_titulo),
+                stringResource(R.string.sincro_explicacion)
+            ) {
+                OutlinedButton(onClick = alSincronizar, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.sincro_abrir))
+                }
+            }
+
             Seccion(
                 stringResource(R.string.ajustes_cierre_titulo),
                 stringResource(R.string.ajustes_cierre_explicacion)
@@ -226,6 +238,16 @@ fun PantallaAjustes(
             }
 
             Seccion(
+                stringResource(R.string.ajustes_fallos_titulo),
+                stringResource(R.string.ajustes_fallos_explicacion)
+            ) {
+                OutlinedButton(
+                    onClick = { fallos = modelo.fallosRecientes() },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(stringResource(R.string.ajustes_fallos_ver)) }
+            }
+
+            Seccion(
                 stringResource(R.string.ajustes_licencias_titulo),
                 stringResource(R.string.ajustes_licencias_explicacion)
             ) {
@@ -280,6 +302,33 @@ fun PantallaAjustes(
                 origenImportar = null
             },
             alCerrar = { origenImportar = null }
+        )
+    }
+
+    fallos?.let { texto ->
+        DialogoSeguro(
+            alCerrar = { fallos = null },
+            titulo = { Text(stringResource(R.string.ajustes_fallos_titulo)) },
+            contenido = {
+                Text(
+                    texto.ifEmpty { stringResource(R.string.ajustes_fallos_ninguno) },
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                )
+            },
+            botonConfirmar = {
+                TextButton(onClick = { fallos = null }) { Text(stringResource(R.string.cerrar)) }
+            },
+            botonCancelar = {
+                if (texto.isNotEmpty()) {
+                    TextButton(
+                        onClick = {
+                            modelo.borraFallos()
+                            fallos = null
+                        }
+                    ) { Text(stringResource(R.string.ajustes_fallos_borrar)) }
+                }
+            }
         )
     }
 
@@ -524,7 +573,7 @@ private fun DialogoImportar(
 }
 
 @Composable
-private fun DialogoBorradoTotal(alConfirmar: () -> Unit, alCerrar: () -> Unit) {
+internal fun DialogoBorradoTotal(alConfirmar: () -> Unit, alCerrar: () -> Unit) {
     var escrito by remember { mutableStateOf("") }
     // Se pide teclear la palabra: un borrado irreversible no puede quedar a un
     // solo toque de distancia.

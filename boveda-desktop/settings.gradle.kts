@@ -13,6 +13,12 @@ dependencyResolutionManagement {
         // collection) que solo se publican en el repositorio de Google.
         google()
     }
+    // Las versiones de las tres builds, en un solo archivo.
+    versionCatalogs {
+        create("libs") {
+            from(files("../boveda-android/gradle/libs.versions.toml"))
+        }
+    }
 }
 
 rootProject.name = "boveda"

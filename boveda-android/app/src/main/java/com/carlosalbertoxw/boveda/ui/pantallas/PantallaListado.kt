@@ -9,12 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -34,7 +28,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.carlosalbertoxw.boveda.R
+import com.carlosalbertoxw.boveda.Trazo
 import com.carlosalbertoxw.boveda.ui.ModeloBoveda
+import com.carlosalbertoxw.boveda.ui.tema.imagen
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,19 +51,19 @@ fun PantallaListado(
                 actions = {
                     IconButton(onClick = { modelo.bloquea() }) {
                         Icon(
-                            Icons.Filled.Lock,
+                            Trazo.CANDADO.imagen,
                             contentDescription = stringResource(R.string.listado_cerrar_boveda)
                         )
                     }
                     IconButton(onClick = alPapelera) {
                         Icon(
-                            Icons.Filled.Delete,
+                            Trazo.BORRAR.imagen,
                             contentDescription = stringResource(R.string.listado_papelera)
                         )
                     }
                     IconButton(onClick = alAjustes) {
                         Icon(
-                            Icons.Filled.Settings,
+                            Trazo.AJUSTES.imagen,
                             contentDescription = stringResource(R.string.listado_ajustes)
                         )
                     }
@@ -77,7 +73,7 @@ fun PantallaListado(
         floatingActionButton = {
             FloatingActionButton(onClick = alCrear) {
                 Icon(
-                    Icons.Filled.Add,
+                    Trazo.AGREGAR.imagen,
                     contentDescription = stringResource(R.string.listado_nueva_entrada)
                 )
             }
@@ -88,7 +84,7 @@ fun PantallaListado(
                 value = busqueda,
                 onValueChange = modelo::busca,
                 label = { Text(stringResource(R.string.listado_buscar)) },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                leadingIcon = { Icon(Trazo.BUSCAR.imagen, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
             )

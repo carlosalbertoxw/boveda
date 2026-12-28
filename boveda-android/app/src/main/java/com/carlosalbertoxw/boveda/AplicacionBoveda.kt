@@ -6,12 +6,14 @@ import android.os.SystemClock
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import com.carlosalbertoxw.boveda.seguridad.Ausencia
 import com.carlosalbertoxw.boveda.seguridad.GestorBoveda
 import com.carlosalbertoxw.boveda.seguridad.Portapapeles
 import com.carlosalbertoxw.boveda.ui.Avisos
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * Aqui vive el estado de la boveda, no en una Activity.
@@ -32,8 +34,14 @@ class AplicacionBoveda : Application() {
     /** Para tareas que deben sobrevivir a la pantalla, como borrar el portapapeles. */
     val alcance = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    private var salidaEn = 0L
-    private var permisoSalidaHasta = 0L
+    private val alFrente = MutableStateFlow(false)
+
+    private val ausencia = Ausencia(
+        alcance = alcance,
+        ahora = SystemClock::elapsedRealtime,
+        plazoMillis = { gestor.prefs.minutosAutobloqueo * 60_000L },
+        cierra = { gestor.bloquea() }
+    )
 
     /**
      * Ultimo toque del usuario, para el cierre por inactividad con la app al
@@ -70,40 +78,30 @@ class AplicacionBoveda : Application() {
      * y no vuelve, el permiso caduca solo y el candado vuelve a la normalidad.
      */
     fun permiteSalidaBreve(segundos: Int = 180) {
-        permisoSalidaHasta = SystemClock.elapsedRealtime() + segundos * 1000L
+        ausencia.permite(segundos * 1000L)
     }
 
-    val salidaPermitida: Boolean
-        get() = SystemClock.elapsedRealtime() < permisoSalidaHasta
+    val salidaPermitida: Boolean get() = ausencia.permitida
 
     override fun onCreate() {
         super.onCreate()
-        gestor = GestorBoveda(this)
+        gestor = GestorBoveda(this, alFrente = alFrente)
 
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
 
             override fun onStop(owner: LifecycleOwner) {
+                alFrente.value = false
+
                 // Irse a segundo plano con una contrasena en el portapapeles es
                 // justo el momento en que otra app podria leerla.
                 Portapapeles.cancelaPendiente()
                 Portapapeles.limpiaTodo(this@AplicacionBoveda)
-
-                if (salidaPermitida) {
-                    // Salida esperada: el selector de archivos. No cuenta.
-                    salidaEn = 0L
-                    return
-                }
-
-                salidaEn = SystemClock.elapsedRealtime()
-                if (gestor.prefs.minutosAutobloqueo == 0) gestor.bloquea()
+                ausencia.empieza()
             }
 
             override fun onStart(owner: LifecycleOwner) {
-                permisoSalidaHasta = 0L
-                if (salidaEn == 0L) return
-                val limite = gestor.prefs.minutosAutobloqueo * 60_000L
-                if (SystemClock.elapsedRealtime() - salidaEn >= limite) gestor.bloquea()
-                salidaEn = 0L
+                alFrente.value = true
+                ausencia.termina()
             }
         })
     }

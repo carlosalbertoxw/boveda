@@ -70,30 +70,20 @@ class GestorRespaldo(private val app: Context, private val gestor: GestorBoveda)
             }
         }
 
-        // Se exporta la boveda entera, papelera incluida, con el historial de
-        // cada entrada. Un respaldo que solo llevara lo activo convertiria
-        // "restaurar" en un segundo borrado: lo que estaba en la papelera
-        // esperando su plazo desapareceria sin que nadie lo decidiera.
-        val dao = db.credencialDao()
-        val credenciales = dao.listaConPapelera()
-        val historial = dao.historialCompleto().groupBy { it.credencialId }
-        val entradas = credenciales.map {
-            Respaldo.Entrada(it, historial[it.id].orEmpty())
-        }
+        val entradas = db.credencialDao().entradas()
         val archivo = Respaldo.escribe(entradas, contrasenaArchivo)
 
         try {
             app.contentResolver.openOutputStream(destino, "wt")?.use { it.write(archivo) }
                 ?: return@withContext Exportacion.Falla(texto(R.string.error_destino_no_escribible))
         } catch (e: IOException) {
-            return@withContext Exportacion.Falla(
-                e.message ?: texto(R.string.error_escribir_archivo)
-            )
+            gestor.fallos.anota("exportar un respaldo", e)
+            return@withContext Exportacion.Falla(texto(R.string.error_escribir_archivo))
         } catch (e: SecurityException) {
             return@withContext Exportacion.Falla(texto(R.string.error_sin_permiso_escritura))
         }
 
-        Exportacion.Ok(credenciales.size)
+        Exportacion.Ok(entradas.size)
     }
 
     suspend fun importa(
@@ -101,8 +91,7 @@ class GestorRespaldo(private val app: Context, private val gestor: GestorBoveda)
         contrasenaArchivo: CharArray,
         reemplazar: Boolean
     ): Importacion = withContext(Dispatchers.IO) {
-        val db = (gestor.estado.value as? EstadoBoveda.Abierta)?.db
-            ?: return@withContext Importacion.BovedaCerrada
+        if (!gestor.abierta) return@withContext Importacion.BovedaCerrada
 
         val bytes = try {
             app.contentResolver.openInputStream(origen)?.use { flujo ->
@@ -118,7 +107,8 @@ class GestorRespaldo(private val app: Context, private val gestor: GestorBoveda)
                 leido
             } ?: return@withContext Importacion.Falla(texto(R.string.error_leer_archivo))
         } catch (e: IOException) {
-            return@withContext Importacion.Falla(e.message ?: texto(R.string.error_leer_archivo))
+            gestor.fallos.anota("leer un respaldo", e)
+            return@withContext Importacion.Falla(texto(R.string.error_leer_archivo))
         } catch (e: SecurityException) {
             return@withContext Importacion.Falla(texto(R.string.error_sin_permiso_lectura))
         }
@@ -135,39 +125,14 @@ class GestorRespaldo(private val app: Context, private val gestor: GestorBoveda)
             )
             is Respaldo.Lectura.Corrupto ->
                 Importacion.Falla(app.getString(R.string.error_respaldo_danado, lectura.detalle))
-            is Respaldo.Lectura.Ok -> vuelca(db, lectura.entradas, reemplazar)
+            is Respaldo.Lectura.Ok ->
+                gestor.escribe { dao, _ -> dao.importa(lectura.entradas, reemplazar) }
+                    ?.let { Importacion.Ok(it.agregadas, it.omitidas, it.actualizadas) }
+                    ?: Importacion.BovedaCerrada
         }
     }
 
     private fun texto(id: Int): String = app.getString(id)
-
-    private suspend fun vuelca(
-        db: BovedaDatabase,
-        entrantes: List<Respaldo.Entrada>,
-        reemplazar: Boolean
-    ): Importacion {
-        val dao = db.credencialDao()
-
-        // Las dos ramas escriben en una sola transaccion: si algo falla a
-        // mitad, la boveda queda como estaba y no a medio reemplazar.
-        if (reemplazar) {
-            dao.reemplazaTodo(entrantes)
-            return Importacion.Ok(entrantes.size, 0)
-        }
-
-        // Se compara contra la boveda entera, papelera incluida: si solo se
-        // mirara lo activo, importar dejaria una copia nueva al lado de la que
-        // el usuario acaba de mandar a la papelera, y el borrado se desharia
-        // solo sin decir nada. Lo que sigue en la papelera se recupera desde
-        // ahi, que es donde el usuario lo dejo.
-        val historial = dao.historialCompleto().groupBy { it.credencialId }
-        val existentes = dao.listaConPapelera().map {
-            Respaldo.Entrada(it, historial[it.id].orEmpty())
-        }
-        val plan = Fusion.planifica(existentes, entrantes)
-        dao.aplicaFusion(plan)
-        return Importacion.Ok(plan.nuevas.size, plan.omitidas, plan.actualizadas.size)
-    }
 
     /**
      * Lee como mucho [maximo] bytes. Hace lo que `InputStream.readNBytes`, que

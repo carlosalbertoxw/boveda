@@ -138,7 +138,8 @@ object Textos {
     const val EDITOR_SITIO = "Sitio o app (opcional)"
     const val EDITOR_NOTAS = "Notas (opcional)"
     const val EDITOR_NOTA_PIE =
-        "Todo lo que escribas aquí se guarda cifrado dentro de la bóveda y no sale del equipo."
+        "Todo lo que escribas aquí se guarda cifrado dentro de la bóveda. Solo sale de este equipo " +
+            "hacia los que tú hayas vinculado."
 
     // --- Ajustes ----------------------------------------------------------
     const val AJUSTES_TITULO = "Ajustes"
@@ -185,6 +186,13 @@ object Textos {
         "Elimina todas las entradas y la contraseña maestra de este equipo. No hay copia en " +
             "ningún lado, así que no se puede deshacer."
     const val AJUSTES_BORRAR_BOTON = "Borrar todo"
+    const val AJUSTES_FALLOS_TITULO = "Fallos recientes"
+    const val AJUSTES_FALLOS_EXPLICACION =
+        "Cuándo falló algo, qué se estaba haciendo y de qué tipo fue el error. Nunca lo que guardas. " +
+            "Se queda en este equipo."
+    const val AJUSTES_FALLOS_VER = "Ver fallos"
+    const val AJUSTES_FALLOS_NINGUNO = "No hay ninguno."
+    const val AJUSTES_FALLOS_BORRAR = "Borrar la lista"
     const val AJUSTES_LICENCIAS_TITULO = "Licencias"
     const val AJUSTES_LICENCIAS_EXPLICACION =
         "Bóveda es software libre con licencia MIT. Usa componentes de otros proyectos, cada " +
@@ -193,8 +201,8 @@ object Textos {
     const val CERRAR = "Cerrar"
 
     const val AJUSTES_SIN_INTERNET =
-        "Esta app no usa la red. No hay sincronización, ni copia en la nube, ni telemetría: " +
-            "lo que guardas vive solo en este equipo."
+        "Esta app no usa internet. No hay copia en la nube ni telemetría: lo que guardas vive solo en " +
+            "este equipo y, si activas la sincronización, en los que tú vincules por tu red local."
     fun ajustesCarpetaDatos(ruta: String) = "Los archivos cifrados de la bóveda están en: $ruta"
 
     // --- Dialogo: cambiar maestra ----------------------------------------
@@ -239,6 +247,19 @@ object Textos {
     const val BORRADO_PALABRA = "BORRAR"
     const val BORRADO_INSTRUCCION = "Se perderán todas las entradas. Escribe BORRAR para confirmar."
 
+    // --- Boveda incompleta ------------------------------------------------
+    const val INCOMPLETA_TITULO = "Falta un archivo de la bóveda"
+    fun incompletaFalta(archivo: String, otro: String) =
+        "Está «$otro», pero no «$archivo», y sin los dos la bóveda no se puede abrir. No se borró nada."
+    fun incompletaDonde(ruta: String) =
+        "Si lo moviste o tienes una copia, devuélvelo a esta carpeta. Tiene que ser el de esta misma bóveda:\n$ruta"
+    const val INCOMPLETA_REINTENTA = "Ya lo devolví"
+    const val INCOMPLETA_EMPIEZA = "Empezar una bóveda nueva"
+    const val INCOMPLETA_EMPIEZA_EXPLICACION =
+        "Lo que queda de la anterior no se borra: se guarda en la misma carpeta con otro nombre. " +
+            "Si tienes un respaldo, después puedes importarlo desde Ajustes."
+    const val INCOMPLETA_EMPIEZA_CONFIRMAR = "Empezar"
+
     // --- Avisos: apertura de la boveda -----------------------------------
     fun avisoIncorrectaEspera(segundos: Int) =
         "Contraseña incorrecta. Espera $segundos s antes de reintentar."
@@ -281,6 +302,7 @@ object Textos {
     const val AVISO_IMPORTAR_NO_ES_RESPALDO = "Ese archivo no es un respaldo de Bóveda."
 
     // --- Errores de las capas de abajo -----------------------------------
+    const val ERROR_YA_HAY_BOVEDA = "Aquí ya hay archivos de una bóveda: no se creó otra encima."
     const val ERROR_NO_CONFIGURADA = "La bóveda no está configurada."
     const val ERROR_BASE_ILEGIBLE =
         "El archivo de la bóveda no se pudo descifrar: está dañado o no corresponde a esta contraseña."
@@ -296,10 +318,131 @@ object Textos {
         "El archivo es de la versión $version y esta app lee la $soportada."
     fun errorRespaldoDanado(detalle: String) = "El respaldo está dañado: $detalle."
 
+    // --- Sincronizacion ---------------------------------------------------
+    const val SINCRO_TITULO = "Sincronización"
+    const val SINCRO_EXPLICACION =
+        "La misma bóveda en varios equipos, por tu red local y sin internet."
+    const val SINCRO_ABRIR = "Configurar sincronización"
+
+    const val SINCRO_PRINCIPAL_TITULO = "Este equipo como principal"
+    const val SINCRO_PRINCIPAL_EXPLICACION =
+        "Guarda la bóveda que comparten todos y atiende a los demás equipos por tu red local, " +
+            "sin internet y con todo cifrado. Cada equipo puede guardar por su cuenta: al encontrarse " +
+            "con este, los cambios de todos se juntan sin perder ninguna contraseña."
+    const val SINCRO_PRINCIPAL_CONDICIONES =
+        "Solo atiende mientras la bóveda esté abierta en esta computadora: al bloquearse, los demás " +
+            "siguen guardando y se ponen al día cuando vuelvas a abrirla. La primera vez, el sistema puede preguntar " +
+            "si Bóveda puede usar la red: permítele las redes privadas."
+    const val SINCRO_ACTIVAR = "Activar como principal"
+
+    const val SINCRO_CONECTAR_TITULO = "Conectar con la principal"
+    const val SINCRO_CONECTAR_EXPLICACION =
+        "En la computadora principal abre Ajustes › Sincronización › Vincular equipo, y trae aquí " +
+            "el código que aparece."
+    const val SINCRO_CONECTAR = "Conectar este equipo"
+    const val SINCRO_CONECTANDO = "Conectando…"
+
+    const val SINCRO_ES_PRINCIPAL = "Este equipo es el principal"
+    fun sincroAtendiendo(direcciones: String, puerto: Int) = "Atendiendo en $direcciones, puerto $puerto"
+    const val SINCRO_SIN_RED = "Esta computadora no está en ninguna red."
+    const val SINCRO_SIN_PUERTO =
+        "No se pudo abrir la conexión para los demás equipos. Cierra la bóveda y vuelve a abrirla."
+    const val SINCRO_VINCULAR = "Vincular equipo"
+    const val SINCRO_EQUIPOS = "Equipos vinculados"
+    const val SINCRO_SIN_EQUIPOS = "Todavía no hay ninguno."
+    const val SINCRO_EQUIPO_CONECTADO = "Conectado"
+    const val SINCRO_EQUIPO_NUNCA = "Nunca se ha conectado"
+    fun sincroEquipoVisto(fecha: String) = "Visto el $fecha"
+    const val SINCRO_DESVINCULAR = "Desvincular"
+    fun sincroDesvincularTitulo(nombre: String) = "¿Desvincular «$nombre»?"
+    const val SINCRO_DESVINCULAR_AVISO =
+        "Ya no podrá conectarse ni recibir o mandar cambios. Hazlo en cuanto pierdas un equipo o te lo roben. " +
+            "La copia que tiene no se borra: sigue cifrada con la contraseña maestra de ese equipo. " +
+            "Si dudas de ella, cambia las contraseñas importantes."
+    const val SINCRO_DEJAR_PRINCIPAL = "Dejar de ser la principal"
+    const val SINCRO_DEJAR_PRINCIPAL_TITULO = "¿Dejar de ser la principal?"
+    const val SINCRO_DEJAR_PRINCIPAL_AVISO =
+        "Los equipos vinculados siguen guardando por su cuenta, pero no se pondrán al día hasta que la " +
+            "vuelvas a activar."
+    const val SINCRO_DESACTIVAR = "Desactivar"
+
+    fun sincroConectadoA(principal: String) = "Conectado a $principal"
+    const val SINCRO_AL_DIA = "Al día"
+    const val SINCRO_CONECTADO_EXPLICACION =
+        "Aquí puedes guardar siempre, esté o no la app principal. Cuando los dos equipos están en la " +
+            "misma red y con la bóveda abierta, los cambios de cada uno llegan al otro."
+    fun sincroPendientes(cuantas: Int) = "Entradas por enviar a la principal: $cuantas"
+    const val SINCRO_VOLVER_A_CONECTAR = "Volver a conectar"
+    const val SINCRO_DESCONECTAR = "Desconectar este equipo"
+    const val SINCRO_DESCONECTAR_TITULO = "¿Desconectar este equipo?"
+    const val SINCRO_DESCONECTAR_AVISO =
+        "Se queda con la bóveda como está hoy y sigue por su cuenta. Lo que cambies aquí desde ahora, y " +
+            "lo que aún no se haya enviado, ya no llega a los demás equipos."
+    const val SINCRO_DESCONECTAR_CONFIRMAR = "Desconectar"
+
+    const val VINCULO_INSTRUCCIONES =
+        "En el otro equipo abre Bóveda, ve a Ajustes › Sincronización, elige conectar y escanea este código."
+    const val VINCULO_QR = "Código QR para vincular un equipo"
+    const val VINCULO_AVISO =
+        "Sirve para un solo equipo y caduca en 5 minutos. No se lo mandes a nadie: quien lo tenga y " +
+            "esté en tu red entra a tu bóveda."
+    const val VINCULO_COPIAR = "Copiar como texto"
+    const val VINCULO_LISTO = "Listo"
+
+    const val CONECTAR_AVISO =
+        "Lo que hay en la bóveda de este equipo se junta con lo de la principal, y los dos quedan con " +
+            "todo. Si una cuenta está en los dos, vale la versión más reciente y la otra contraseña " +
+            "queda en su historial."
+    const val CONECTAR_MAESTRA =
+        "Tu contraseña maestra de este equipo no cambia, ni tiene que ser la misma que la de la principal."
+    const val CONECTAR_CODIGO = "Pega aquí el código"
+    const val CONECTAR_CONFIRMAR = "Conectar"
+
+    const val REAUTENTICA_TITULO = "Confirma que eres tú"
+    const val REAUTENTICA_VINCULAR = "Vas a dar acceso a toda tu bóveda a otro equipo."
+    const val REAUTENTICA_CONTINUAR = "Continuar"
+
+    const val AVISO_PRINCIPAL_DESACTIVADA = "Los demás equipos ya no pueden conectarse a este."
+    fun avisoEquipoVinculado(nombre: String) = "«$nombre» quedó vinculado."
+    fun avisoEquipoDesvinculado(nombre: String) = "«$nombre» ya no puede conectarse."
+    const val AVISO_CONECTADO = "Conectado. Este equipo ya comparte la bóveda de la app principal."
+    const val AVISO_DESCONECTADO = "Este equipo vuelve a trabajar por su cuenta."
+
+    const val ENLACE_BUSCANDO = "Buscando a la app principal…"
+    const val ENLACE_SIN_CONEXION =
+        "Sin conexión con la app principal. Puedes seguir guardando: se pondrán al día al encontrarse."
+    const val ENLACE_DESVINCULADO =
+        "La app principal desvinculó este equipo. Lo que guardes se queda solo aquí hasta que vuelvas a " +
+            "conectarlo en Ajustes › Sincronización."
+    const val ENLACE_OTRA_VERSION =
+        "La app principal tiene otra versión de Bóveda. Lo que guardes se queda solo aquí hasta que " +
+            "actualices los dos equipos."
+    const val ENLACE_RECHAZADO =
+        "La app principal no aceptó lo que guardaste aquí. Sigue en este equipo; exporta un respaldo " +
+            "por si acaso."
+
+    const val ENLACE_FALLO =
+        "La sincronización falló en este equipo; no es la red. Lo que guardes se queda aquí mientras " +
+            "tanto. Mira Ajustes › Fallos recientes."
+
+    const val FALLO_OTRA_VERSION =
+        "Los dos equipos tienen versiones distintas de Bóveda. Actualízalos."
+    const val FALLO_CAMBIADA =
+        "No se guardó: esta entrada cambió en otro equipo. Vuelve a abrirla para ver cómo quedó."
+    const val FALLO_ES_PRINCIPAL = "Este equipo es el principal. Desactívalo antes de conectarlo a otro."
+    const val FALLO_YA_CONECTADO = "Este equipo ya está conectado a otra app principal."
+    const val FALLO_NO_ES_PRINCIPAL = "Este equipo no está atendiendo como principal."
+    const val FALLO_SIN_RED = "Esta computadora no está en ninguna red. Conéctala a la misma que el otro equipo."
+    const val FALLO_NO_ENCONTRADA =
+        "No encontré a la app principal. Revisa que los dos equipos estén en la misma red, que su " +
+            "bóveda siga abierta y que el sistema le permita a Bóveda usar la red."
+    const val FALLO_CODIGO_VENCIDO = "Ese código ya se usó o caducó. Pide uno nuevo en la principal."
+    const val FALLO_CODIGO_AJENO = "Ese código no es de Bóveda."
+
     // --- Arranque ---------------------------------------------------------
     const val YA_ABIERTA =
         "Bóveda ya está abierta en otra ventana. Dos copias escribiendo la misma bóveda " +
             "a la vez podrían pisarse los cambios."
-    fun errorCarpetaDatos(ruta: String, detalle: String) =
-        "No se pudo preparar la carpeta de datos ($ruta): $detalle"
+    fun errorCarpetaDatos(ruta: String) =
+        "No se pudo preparar la carpeta de datos ($ruta). Comprueba que puedas escribir ahí."
 }

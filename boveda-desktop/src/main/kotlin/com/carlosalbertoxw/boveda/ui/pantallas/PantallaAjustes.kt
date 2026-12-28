@@ -47,6 +47,7 @@ import java.nio.file.Path
 fun PantallaAjustes(
     aplicacion: AplicacionBoveda,
     modelo: ModeloBoveda,
+    alSincronizar: () -> Unit,
     alVolver: () -> Unit
 ) {
     val respaldo = remember { ModeloRespaldo(aplicacion) }
@@ -60,6 +61,8 @@ fun PantallaAjustes(
     var cambiandoMaestra by remember { mutableStateOf(false) }
     var confirmandoBorrado by remember { mutableStateOf(false) }
     var viendoLicencias by remember { mutableStateOf(false) }
+    // El texto que se esta viendo, o null con el dialogo cerrado.
+    var fallos by remember { mutableStateOf<String?>(null) }
 
     // Primero se elige el archivo y solo despues se piden las contrasenas: asi
     // ningun secreto queda esperando en memoria mientras el selector del
@@ -99,6 +102,12 @@ fun PantallaAjustes(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(Textos.AJUSTES_IMPORTAR) }
+                }
+            }
+
+            Seccion(Textos.SINCRO_TITULO, Textos.SINCRO_EXPLICACION) {
+                OutlinedButton(onClick = alSincronizar, modifier = Modifier.fillMaxWidth()) {
+                    Text(Textos.SINCRO_ABRIR)
                 }
             }
 
@@ -164,6 +173,12 @@ fun PantallaAjustes(
                 }
             }
 
+            Seccion(Textos.AJUSTES_FALLOS_TITULO, Textos.AJUSTES_FALLOS_EXPLICACION) {
+                OutlinedButton(onClick = { fallos = modelo.fallosRecientes() }, modifier = Modifier.fillMaxWidth()) {
+                    Text(Textos.AJUSTES_FALLOS_VER)
+                }
+            }
+
             Seccion(Textos.AJUSTES_LICENCIAS_TITULO, Textos.AJUSTES_LICENCIAS_EXPLICACION) {
                 OutlinedButton(onClick = { viendoLicencias = true }, modifier = Modifier.fillMaxWidth()) {
                     Text(Textos.AJUSTES_LICENCIAS_VER)
@@ -213,6 +228,34 @@ fun PantallaAjustes(
                 origenImportar = null
             },
             alCerrar = { origenImportar = null }
+        )
+    }
+
+    fallos?.let { texto ->
+        DialogoSeguro(
+            alCerrar = { fallos = null },
+            titulo = { Text(Textos.AJUSTES_FALLOS_TITULO) },
+            contenido = {
+                ColumnaDesplazable(Modifier.heightIn(max = 420.dp), relleno = 0.dp) {
+                    SelectionContainer {
+                        Text(
+                            texto.ifEmpty { Textos.AJUSTES_FALLOS_NINGUNO },
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            },
+            botonConfirmar = { TextButton(onClick = { fallos = null }) { Text(Textos.CERRAR) } },
+            botonCancelar = {
+                if (texto.isNotEmpty()) {
+                    TextButton(
+                        onClick = {
+                            modelo.borraFallos()
+                            fallos = null
+                        }
+                    ) { Text(Textos.AJUSTES_FALLOS_BORRAR) }
+                }
+            }
         )
     }
 

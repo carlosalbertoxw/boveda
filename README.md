@@ -1,13 +1,14 @@
 # Bóveda
 
-Gestor de contraseñas sin conexión, en dos apps que comparten funciones, interfaz y **formato de
-respaldo**: un archivo exportado en el teléfono se importa en la computadora, y al revés.
+Gestor de contraseñas local, en dos apps que comparten funciones, interfaz y **formato de
+respaldo**: un archivo exportado en el teléfono se importa en la computadora, y al revés. Si
+quieres la misma bóveda en varios equipos, se sincronizan por tu red local, sin internet.
 
 | Proyecto | Qué es | Tecnología | Documentación |
 |---|---|---|---|
 | [`boveda-android/`](boveda-android) | App para Android 8.0+ (minSdk 26 · targetSdk 36) | Kotlin + Jetpack Compose, Room + SQLCipher | [README](boveda-android/README.md) |
 | [`boveda-desktop/`](boveda-desktop) | App para Windows, macOS y Linux | Kotlin + Compose Multiplatform, archivo AES-256-GCM | [README](boveda-desktop/README.md) |
-| [`boveda-nucleo/`](boveda-nucleo) | Código que comparten las dos | Kotlin/JVM puro, sin dependencias en tiempo de ejecución | abajo |
+| [`boveda-nucleo/`](boveda-nucleo) | Código que comparten las dos | Kotlin/JVM puro; solo depende de kotlinx.coroutines y ZXing | abajo |
 
 Las dos apps son builds de Gradle independientes, cada una con su propio `gradlew`, y las dos
 incluyen el núcleo con `includeBuild`: Gradle lo compila como parte de cada una, sin publicar nada.
@@ -17,10 +18,20 @@ Los comandos se lanzan desde la carpeta de cada app.
 
 ## En común
 
-- **Sin red.** Ninguna de las dos habla con internet ni con otras apps.
+- **Sin internet.** Ni nube, ni cuentas, ni telemetría. Lo único que usa la red es la
+  sincronización, que está apagada hasta que la activas y no sale de la red local.
+- **Sincronización opcional** entre equipos: una computadora hace de principal y los demás se
+  vinculan con un QR. Cada equipo guarda siempre en su copia, con conexión o sin ella, y al
+  encontrarse con la principal los cambios se juntan sin perder ninguna contraseña. Todo va por HTTPS
+  con el certificado fijado. El diseño y sus límites están en
+  [docs/sincronizacion.md](docs/sincronizacion.md).
 - **El mismo esquema de cifrado de dos niveles:** la contraseña maestra (PBKDF2-HMAC-SHA256,
   600 000 iteraciones) desenvuelve con AES-256-GCM una frase aleatoria, y esa frase es la que
   cifra la base. Cambiar la maestra no recifra nada.
+- **Nunca se crea una bóveda encima de otra.** Si falta uno de los dos archivos, la app dice cuál en vez
+  de empezar con una vacía.
+- **Los fallos se quedan en el equipo.** Ajustes › Fallos recientes dice cuándo falló algo, qué se estaba
+  haciendo y de qué tipo fue el error. Nunca datos de la bóveda, y se puede borrar.
 - **Freno a la fuerza bruta** con tres intentos gratis y castigo exponencial medido con dos relojes.
   Con la bóveda abierta, tres maestras equivocadas seguidas en los diálogos que la vuelven a pedir
   la cierran.
@@ -38,15 +49,21 @@ Lo que tiene que ser idéntico en las dos apps vive una sola vez, en `boveda-nuc
 | `seguridad/Sobre.kt` | AES-256-GCM |
 | `seguridad/Kdf.kt` | PBKDF2, iteraciones y medidor de fuerza |
 | `seguridad/Generador.kt` | Contraseñas con `SecureRandom` |
+| `seguridad/Candado.kt` | De la maestra a la frase: abrir, cambiarla, comprobarla y notar que falta un archivo |
+| `seguridad/Ausencia.kt` | Cuándo se cierra la bóveda con la app en segundo plano |
 | `seguridad/Freno.kt` | El freno a la fuerza bruta (los dos relojes) y el cierre tras tres maestras equivocadas con la bóveda abierta |
 | `datos/Credencial.kt`, `datos/HistorialContrasena.kt` | El modelo, sin nada de cómo lo guarda cada app |
+| `datos/Credenciales.kt` | Guardar, apartar, importar y buscar, igual sobre la base de cada app |
 | `datos/Respaldo.kt` | El formato del archivo de respaldo |
 | `datos/Fusion.kt` | Qué entra, qué se actualiza y qué se omite al importar |
+| `datos/Mezcla.kt` | Qué queda de una entrada que cambió en dos equipos sin conexión |
 | `datos/Papelera.kt` | El plazo de 30 días |
+| `sincronizacion/` | El protocolo entre equipos, los dos lados de la conversación, TLS y el QR |
+| `Fallos.kt` | La lista de Ajustes › Fallos recientes |
 | `Licencias.kt` | El texto de Ajustes → Licencias |
+| `Trazo.kt` | Los iconos de las dos apps |
 
-Sus pruebas (criptografía, formato, fusión, historial, papelera, freno y licencias) corren desde
-cualquiera de las dos apps:
+Sus pruebas corren desde cualquiera de las dos apps:
 
 ```bash
 cd boveda-desktop && ./gradlew :boveda-nucleo:test
@@ -64,10 +81,11 @@ Android de verdad, con su proveedor de PBKDF2 (`FlujoRespaldoTest`, instrumentad
 | | Android | Escritorio |
 |---|---|---|
 | Base | SQLCipher + Room, con migraciones | Un solo archivo `boveda.dat` cifrado, con escritura atómica |
+| Sincronización | Se conecta a la principal | Puede ser la principal o conectarse a otra |
 | Desbloqueo con huella | Sí (Keystore/TEE) | No: no hay una API común a Windows Hello, Touch ID y Linux |
 | Protección contra capturas | `FLAG_SECURE` | Solo en Windows (`SetWindowDisplayAffinity`) |
 | Pruebas propias | JVM (Robolectric) + instrumentadas contra SQLCipher, con la app entera | JVM, con flujos completos y pantallas |
-| Entregable | APK firmado | `.msi`/`.exe`, `.dmg`, `.deb`/`.rpm` |
+| Entregable | APK firmado | `.msi`/`.exe`, `.dmg`, `.deb`/`.rpm`, y una versión portable por sistema |
 
 ## Construir
 
@@ -87,21 +105,41 @@ cd boveda-desktop && ./gradlew run
 La firma del APK, las pruebas instrumentadas, los instaladores de escritorio y el razonamiento de
 seguridad completo están en el README de cada app.
 
+Las versiones de todas las dependencias de las tres builds están en un solo archivo:
+[boveda-android/gradle/libs.versions.toml](boveda-android/gradle/libs.versions.toml). Cómo proponer un
+cambio está en [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Versiones y publicación
 
 - La versión de las dos apps vive en [version.properties](version.properties). Los cambios se
   anotan en el [CHANGELOG](CHANGELOG.md).
 - Para publicar: subir la versión, anotar el CHANGELOG, crear el tag `vX.Y.Z` y subirlo.
   [publica.yml](.github/workflows/publica.yml) comprueba que el tag coincida con la versión y esté
-  en `main`, genera los instaladores de los tres sistemas, firma el APK y deja un **Release en
-  borrador** con todo, un `SHA256SUMS` y una *attestation* de procedencia por archivo. El borrador
-  se revisa y se publica a mano.
+  en `main`, genera los instaladores y las versiones portables de los tres sistemas, firma el APK y
+  deja un **Release en borrador** con todo, la lista de componentes de cada app (SBOM, en CycloneDX), un
+  `SHA256SUMS` y una *attestation* de procedencia por archivo. El borrador se revisa y se publica a mano.
 - La firma del APK ocurre en el *environment* `publicacion` de GitHub, que pide aprobación manual y
   solo acepta tags `v*`. Es el único sitio donde existe el keystore, como cuatro secretos del
   environment (ver [el README de Android](boveda-android/README.md#firmar-en-el-ci)).
 - Quien descarga puede comprobar lo que recibe con `sha256sum -c SHA256SUMS`,
   `gh attestation verify <archivo> --repo carlosalbertoxw/boveda` y, para el APK,
   `apksigner verify --print-certs`, comparando la huella con la de las notas del Release.
+
+### Retirar una versión mala
+
+Una versión publicada no se cambia ni se borra: quien la bajó tiene que poder comprobarla. Lo que se
+hace es dejar de ofrecerla y publicar otra.
+
+1. Quitarle el puesto de última versión y marcarla como preliminar:
+   `gh release edit vX.Y.Z --prerelease --latest=false`.
+2. Poner al principio de sus notas qué falla y qué hacer mientras tanto. Si puede perder datos, lo
+   primero es cómo sacar un respaldo.
+3. Corregir y publicar **un número mayor**, aunque la corrección sea volver al código anterior. Ni
+   Android ni el instalador de Windows ponen una versión menor encima, y desinstalar en Android borra la
+   bóveda.
+4. Si la versión mala cambió la estructura de la base, la siguiente tiene que saber abrirla: volver al
+   código de antes no vale, porque una app no abre una base más nueva que ella.
+5. Contarlo en el CHANGELOG y, si es un fallo de seguridad, en un aviso de la pestaña *Security*.
 
 ## Integración continua
 
@@ -110,12 +148,13 @@ En cada push, en cada pull request y una vez por semana sobre `main`,
 del núcleo y de escritorio en Windows, macOS y Linux; las pruebas, detekt, lint y el release de
 Android; y las pruebas instrumentadas de Android en un emulador con API 26 y con API 36. detekt
 comprueba también el formato que fija `.editorconfig` (`./gradlew detekt --auto-correct` lo
-arregla solo). Todos esos checks son obligatorios para fusionar en `main`.
+arregla solo). Todos esos checks, y CodeQL, son obligatorios para fusionar en `main`; OSV-Scanner no.
 
 - [CodeQL](.github/workflows/codeql.yml) analiza el código cada semana y en cada cambio.
 - [OSV-Scanner](.github/workflows/vigilancia.yml) busca vulnerabilidades conocidas en todas las
   dependencias, transitivas incluidas, leyendo los `verification-metadata.xml`: el grafo de
-  dependencias de GitHub no ve las de Gradle, así que las alertas de Dependabot no las cubren. Las
+  dependencias de GitHub no ve las de Gradle, así que las alertas de Dependabot no las cubren. No
+  impide fusionar: una vulnerabilidad recién publicada no la trae el cambio que se está revisando. Las
   que encuentra aparecen en la pestaña *Security*. Las que se aceptan —hoy, solo las de herramientas
   de build que no llegan a ninguna app— están en
   [boveda-android/gradle/osv-scanner.toml](boveda-android/gradle/osv-scanner.toml), cada una con su
@@ -124,7 +163,8 @@ arregla solo). Todos esos checks son obligatorios para fusionar en `main`.
   versiones menores de las tres builds, y uno aparte por cada versión mayor.
   [dependabot-sumas.yml](.github/workflows/dependabot-sumas.yml) le añade las sumas de las
   dependencias nuevas, y [dependabot-automerge.yml](.github/workflows/dependabot-automerge.yml) lo
-  fusiona solo si todos los checks obligatorios pasan. Las versiones mayores se revisan a mano.
+  fusiona solo si todos los checks obligatorios pasan, es decir, si las dos apps compilan y pasan sus
+  pruebas. Las versiones mayores se revisan a mano. Al fusionar un PR, GitHub borra su rama.
 
 ### Dependencias verificadas
 

@@ -12,7 +12,7 @@ import android.util.Base64
  * asi el archivo vive en el almacenamiento privado de la app y esta excluido de
  * todo respaldo.
  */
-class PreferenciasBoveda(contexto: Context) : EstadoFreno {
+class PreferenciasBoveda(contexto: Context) : EstadoCandado {
 
     private val prefs: SharedPreferences =
         contexto.applicationContext.getSharedPreferences(ARCHIVO, Context.MODE_PRIVATE)
@@ -22,18 +22,12 @@ class PreferenciasBoveda(contexto: Context) : EstadoFreno {
     val estaConfigurada: Boolean
         get() = prefs.contains(SAL) && prefs.contains(SOBRE_MAESTRA)
 
-    var sal: ByteArray?
-        get() = leeBytes(SAL)
-        set(valor) = escribeBytes(SAL, valor)
+    override val sal: ByteArray? get() = leeBytes(SAL)
 
-    var iteraciones: Int
-        get() = prefs.getInt(ITERACIONES, Kdf.ITERACIONES)
-        set(valor) { prefs.edit().putInt(ITERACIONES, valor).commit() }
+    override val iteraciones: Int get() = prefs.getInt(ITERACIONES, Kdf.ITERACIONES)
 
     /** Frase de la base envuelta con la llave derivada de la contrasena maestra. */
-    var sobreMaestra: ByteArray?
-        get() = leeBytes(SOBRE_MAESTRA)
-        set(valor) = escribeBytes(SOBRE_MAESTRA, valor)
+    override val sobreMaestra: ByteArray? get() = leeBytes(SOBRE_MAESTRA)
 
     /** Frase de la base envuelta con la llave biometrica del Keystore. */
     var sobreBiometrico: ByteArray?
@@ -47,7 +41,7 @@ class PreferenciasBoveda(contexto: Context) : EstadoFreno {
      * pero real— en la que morir el proceso deja la boveda ilegible para
      * siempre, con la sal nueva y el sobre viejo.
      */
-    fun guardaEnvoltura(sal: ByteArray, iteraciones: Int, sobre: ByteArray) {
+    override fun guardaEnvoltura(sal: ByteArray, iteraciones: Int, sobre: ByteArray) {
         prefs.edit()
             .putString(SAL, aBase64(sal))
             .putInt(ITERACIONES, iteraciones)

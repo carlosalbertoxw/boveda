@@ -1,12 +1,23 @@
 package com.carlosalbertoxw.boveda.seguridad
 
+import com.carlosalbertoxw.boveda.Explicado
+import com.carlosalbertoxw.boveda.Fallos
 import com.carlosalbertoxw.boveda.Textos
+import com.carlosalbertoxw.boveda.datos.AlmacenBoveda
 import com.carlosalbertoxw.boveda.datos.BaseBoveda
+import com.carlosalbertoxw.boveda.datos.CredencialDao
+import com.carlosalbertoxw.boveda.datos.Papelera
+import com.carlosalbertoxw.boveda.escritorio.NombreDelEquipo
+import com.carlosalbertoxw.boveda.escritorio.ServidorHttps
+import com.carlosalbertoxw.boveda.sincronizacion.Servidor
+import com.carlosalbertoxw.boveda.sincronizacion.Sincronizacion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.security.GeneralSecurityException
 
@@ -14,19 +25,10 @@ sealed interface EstadoBoveda {
     /** Primer arranque: todavia no hay contrasena maestra. */
     data object SinConfigurar : EstadoBoveda
     data object Cerrada : EstadoBoveda
-    data class Abierta(val db: BaseBoveda) : EstadoBoveda
-}
 
-sealed interface Apertura {
-    data object Ok : Apertura
-
-    /** Contrasena incorrecta. [esperaSegundos] > 0 cuando ademas entro el castigo. */
-    data class Incorrecta(val fallos: Int, val esperaSegundos: Int) : Apertura
-    data class EnEspera(val segundos: Int) : Apertura
-
-    /** Se alcanzo el limite de intentos y la boveda se borro. */
-    data object Borrada : Apertura
-    data class Falla(val mensaje: String) : Apertura
+    /** Hay una boveda, pero le falta uno de sus dos archivos y asi no se puede abrir. */
+    data class Incompleta(val falta: Pieza) : EstadoBoveda
+    data class Abierta(val db: BaseBoveda, val sincronizacion: Sincronizacion) : EstadoBoveda
 }
 
 /**
@@ -49,20 +51,19 @@ sealed interface Apertura {
  */
 class GestorBoveda(
     private val directorio: Path,
-    reloj: Reloj = RelojSistema
+    private val reloj: Reloj = RelojSistema,
+    private val servidor: Servidor? = ServidorHttps()
 ) {
 
     val prefs = PreferenciasBoveda(directorio)
 
-    /** El freno a la fuerza bruta del desbloqueo: la misma logica que Android, en el nucleo. */
-    private val freno = Freno(prefs, reloj)
+    /** Lo ultimo que fallo sin esperarlo. Se ve y se borra desde Ajustes. */
+    val fallos = Fallos(directorio.resolve(Fallos.NOMBRE).toFile(), reloj::pared)
 
-    /** Los fallos al volver a pedir la maestra con la boveda abierta. */
-    private val reautenticacion = Reautenticacion()
+    /** De la maestra a la frase de la base, con el freno a la fuerza bruta. */
+    private val candado = Candado(prefs, reloj)
 
-    private val _estado = MutableStateFlow<EstadoBoveda>(
-        if (prefs.estaConfigurada) EstadoBoveda.Cerrada else EstadoBoveda.SinConfigurar
-    )
+    private val _estado = MutableStateFlow(enDisco())
     val estado: StateFlow<EstadoBoveda> = _estado.asStateFlow()
 
     val abierta: Boolean get() = _estado.value is EstadoBoveda.Abierta
@@ -70,70 +71,51 @@ class GestorBoveda(
     /** Donde viven los archivos cifrados, para contarselo al usuario en Ajustes. */
     val carpeta: Path get() = directorio
 
+    /** Que hay en el disco, con la boveda cerrada. */
+    private fun enDisco(): EstadoBoveda {
+        val falta = piezaQueFalta(hayDatos = BaseBoveda.existe(directorio), hayEnvoltura = prefs.estaConfigurada)
+        return when {
+            falta != null -> EstadoBoveda.Incompleta(falta)
+            prefs.estaConfigurada -> EstadoBoveda.Cerrada
+            else -> EstadoBoveda.SinConfigurar
+        }
+    }
+
     // --- Alta ------------------------------------------------------------
 
+    /** Solo estrena donde no hay nada: lo que hubiera de otra boveda no se toca. */
     suspend fun crea(maestra: CharArray): Apertura = withContext(Dispatchers.Default) {
-        // Si quedaron restos de una boveda anterior, el archivo viejo no abriria
-        // con la frase nueva. Se limpia para arrancar en limpio.
-        BaseBoveda.borraArchivos(directorio)
-
+        val hay = enDisco()
+        if (hay != EstadoBoveda.SinConfigurar) {
+            _estado.value = hay
+            return@withContext Apertura.Falla(Textos.ERROR_YA_HAY_BOVEDA)
+        }
         val frase = Sobre.aleatorio(BYTES_FRASE)
-        val sal = Sobre.aleatorio(Kdf.BYTES_SAL)
-        val kek = Kdf.deriva(maestra, sal, Kdf.ITERACIONES)
-        try {
-            prefs.guardaEnvoltura(sal, Kdf.ITERACIONES, Sobre.cierra(kek, frase))
-            freno.registraAcierto()
+        val resultado = try {
+            candado.estrena(maestra, frase)
+            abreBase(frase, BaseBoveda::crea)
         } catch (e: Exception) {
             Sobre.borra(frase)
+            prefs.borraTodo()
             throw e
-        } finally {
-            Sobre.borra(kek)
         }
-        abreBase(frase)
+        // Sin base, la envoltura no sirve de nada y no dejaria repetir el intento.
+        if (resultado != Apertura.Ok) prefs.borraTodo()
+        resultado
     }
 
     // --- Desbloqueo ------------------------------------------------------
 
     suspend fun abreConMaestra(maestra: CharArray): Apertura = withContext(Dispatchers.Default) {
-        val espera = freno.segundosDeEspera()
-        if (espera > 0) return@withContext Apertura.EnEspera(espera)
-
-        val sal = prefs.sal
-            ?: return@withContext Apertura.Falla(Textos.ERROR_NO_CONFIGURADA)
-        val sobre = prefs.sobreMaestra
-            ?: return@withContext Apertura.Falla(Textos.ERROR_NO_CONFIGURADA)
-
-        val kek = Kdf.deriva(maestra, sal, prefs.iteraciones)
-        val frase = try {
-            Sobre.abre(kek, sobre)
-        } catch (_: GeneralSecurityException) {
-            // La etiqueta GCM no cuadro: la contrasena no es la correcta.
-            null
-        } finally {
-            Sobre.borra(kek)
-        }
-
-        if (frase == null) return@withContext registraFallo()
-
-        freno.registraAcierto()
-        // La maestra correcta esta en memoria justo ahora y en ningun otro
-        // momento: es la unica ocasion de encarecer la derivacion sin pedirle
-        // nada al usuario.
-        if (prefs.iteraciones < Kdf.ITERACIONES) reenvuelve(maestra, frase)
-        abreBase(frase)
-    }
-
-    /**
-     * Vuelve a envolver la misma frase con sal nueva y las iteraciones
-     * actuales. No toca la base: lo que cambia es la envoltura, no lo envuelto.
-     */
-    private fun reenvuelve(maestra: CharArray, frase: ByteArray) {
-        val salNueva = Sobre.aleatorio(Kdf.BYTES_SAL)
-        val kek = Kdf.deriva(maestra, salNueva, Kdf.ITERACIONES)
-        try {
-            prefs.guardaEnvoltura(salNueva, Kdf.ITERACIONES, Sobre.cierra(kek, frase))
-        } finally {
-            Sobre.borra(kek)
+        when (val intento = candado.intenta(maestra)) {
+            is Candado.Intento.Abierto -> abreBase(intento.frase, BaseBoveda::abre)
+            is Candado.Intento.EnEspera -> Apertura.EnEspera(intento.segundos)
+            is Candado.Intento.Incorrecta -> Apertura.Incorrecta(intento.fallos, intento.segundos)
+            Candado.Intento.SinEnvoltura -> Apertura.Falla(Textos.ERROR_NO_CONFIGURADA)
+            Candado.Intento.Borrar -> {
+                restablece()
+                Apertura.Borrada
+            }
         }
     }
 
@@ -143,17 +125,53 @@ class GestorBoveda(
      * A diferencia de Android, aqui no se guarda otra copia: sin huella que
      * activar, nadie mas la necesita.
      */
-    private fun abreBase(frase: ByteArray): Apertura = try {
-        val db = BaseBoveda.abre(directorio, frase.copyOf())
-        reautenticacion.reinicia()
-        _estado.value = EstadoBoveda.Abierta(db)
+    private fun abreBase(frase: ByteArray, obten: (Path, ByteArray) -> BaseBoveda): Apertura = try {
+        val db = obten(directorio, frase.copyOf())
+        candado.reinicia()
+        val sincronizacion = Sincronizacion(
+            almacen = AlmacenBoveda(db),
+            nombreDelEquipo = NombreDelEquipo.obten(),
+            servidor = servidor,
+            reloj = reloj::pared,
+            anota = fallos::anota
+        )
+        _estado.value = EstadoBoveda.Abierta(db, sincronizacion)
+        sincronizacion.arranca()
         Apertura.Ok
     } catch (_: GeneralSecurityException) {
         Apertura.Falla(Textos.ERROR_BASE_ILEGIBLE)
+    } catch (_: NoSuchFileException) {
+        // Se fue con la app abierta. La pantalla cuenta que falta.
+        _estado.value = EstadoBoveda.Incompleta(Pieza.DATOS)
+        Apertura.Falla(Textos.AVISO_NO_SE_PUDO_ABRIR)
+    } catch (e: Explicado) {
+        Apertura.Falla(e.message)
     } catch (e: Exception) {
-        Apertura.Falla(e.message ?: Textos.AVISO_NO_SE_PUDO_ABRIR)
+        fallos.anota("abrir la boveda", e)
+        Apertura.Falla(Textos.AVISO_NO_SE_PUDO_ABRIR)
     } finally {
         Sobre.borra(frase)
+    }
+
+    /**
+     * La unica puerta para cambiar lo que hay en la boveda. En un equipo conectado
+     * a otra app principal, lo que entre por otro lado no le llegaria nunca: por eso
+     * ninguna pantalla escribe en el DAO por su cuenta.
+     *
+     * [bloque] recibe la hora con la que hay que fechar el cambio. Devuelve null si
+     * la boveda ya no esta abierta; si [bloque] lanza, no queda nada de lo que hizo.
+     */
+    suspend fun <T : Any> escribe(bloque: suspend (dao: CredencialDao, ahora: Long) -> T): T? {
+        val abierta = _estado.value as? EstadoBoveda.Abierta ?: return null
+        val sincronizacion = abierta.sincronizacion
+        return sincronizacion.enTransaccion { bloque(abierta.db.credencialDao(), sincronizacion.ahora()) }
+    }
+
+    /** Lo que ya cumplio su plazo en la papelera. De lo compartido se encarga la principal. */
+    suspend fun purga() {
+        val abierta = _estado.value as? EstadoBoveda.Abierta ?: return
+        if (abierta.sincronizacion.dependeDeOtra()) return
+        escribe { dao, ahora -> dao.purga(Papelera.limite(ahora)) }
     }
 
     // --- Cierre ----------------------------------------------------------
@@ -162,108 +180,60 @@ class GestorBoveda(
         val abierta = _estado.value as? EstadoBoveda.Abierta ?: return
         // Primero se anuncia el cierre y solo despues se cierra la base: asi los
         // flujos de la interfaz dejan de escucharla antes de que desaparezca.
-        _estado.value =
-            if (prefs.estaConfigurada) EstadoBoveda.Cerrada else EstadoBoveda.SinConfigurar
+        _estado.value = enDisco()
+        abierta.sincronizacion.cierra()
         abierta.db.cierra()
-        reautenticacion.reinicia()
+        candado.reinicia()
     }
 
     // --- Mantenimiento ---------------------------------------------------
 
-    /**
-     * Cambiar la maestra no toca la base: se vuelve a envolver la misma frase
-     * con una sal y una llave nuevas. Instantaneo, y sin ventana en la que los
-     * datos queden a medio recifrar.
-     *
-     * Equivocarse con la actual cuenta como un fallo de reautenticacion: al
-     * tercero seguido la boveda se cierra (ver [anotaReautenticacion]).
-     */
+    /** Ver [Candado.cambia]. Al tercer fallo seguido la boveda se cierra: [abierta] pasa a false. */
     suspend fun cambiaMaestra(actual: CharArray, nueva: CharArray): Boolean =
-        withContext(Dispatchers.Default) {
-            val sal = prefs.sal ?: return@withContext false
-            val sobre = prefs.sobreMaestra ?: return@withContext false
+        withContext(Dispatchers.Default) { candado.cambia(actual, nueva, alPasarse = ::bloquea) }
 
-            val kekVieja = Kdf.deriva(actual, sal, prefs.iteraciones)
-            val frase = try {
-                Sobre.abre(kekVieja, sobre)
-            } catch (_: GeneralSecurityException) {
-                null
-            } finally {
-                Sobre.borra(kekVieja)
-            }
-            anotaReautenticacion(frase != null)
-            if (frase == null) return@withContext false
+    /** Ver [Candado.verifica]. Al tercer fallo seguido la boveda se cierra: [abierta] pasa a false. */
+    suspend fun verificaMaestra(maestra: CharArray): Boolean =
+        withContext(Dispatchers.Default) { candado.verifica(maestra, alPasarse = ::bloquea) }
 
-            val salNueva = Sobre.aleatorio(Kdf.BYTES_SAL)
-            val kekNueva = Kdf.deriva(nueva, salNueva, Kdf.ITERACIONES)
-            try {
-                prefs.guardaEnvoltura(salNueva, Kdf.ITERACIONES, Sobre.cierra(kekNueva, frase))
-            } finally {
-                Sobre.borra(kekNueva, frase)
-            }
-            true
-        }
-
-    /**
-     * Comprueba la maestra sin abrir nada. Se usa para autorizar acciones
-     * graves con la boveda ya abierta —exportar todo, por ejemplo—, donde el
-     * atacante posible es alguien que se sento en el equipo desbloqueado.
-     *
-     * Por eso mismo no puede servir para probar maestras sin limite: al tercer
-     * fallo seguido la boveda se cierra. Quien llama sabe que paso eso porque
-     * [abierta] pasa a false.
-     */
-    suspend fun verificaMaestra(maestra: CharArray): Boolean = withContext(Dispatchers.Default) {
-        val sal = prefs.sal ?: return@withContext false
-        val sobre = prefs.sobreMaestra ?: return@withContext false
-        val kek = Kdf.deriva(maestra, sal, prefs.iteraciones)
-        val correcta = try {
-            Sobre.abre(kek, sobre).also { Sobre.borra(it) }
-            true
-        } catch (_: GeneralSecurityException) {
-            false
-        } finally {
-            Sobre.borra(kek)
-        }
-        anotaReautenticacion(correcta)
-        correcta
-    }
-
-    /**
-     * Los dialogos que vuelven a pedir la maestra no pasan por el freno del
-     * desbloqueo, y no deben: la boveda esta abierta. Pero al tercer fallo
-     * seguido se cierra, y para volver hay que desbloquearla, donde el freno
-     * si manda. No cuenta para el borrado tras N fallos.
-     */
-    private fun anotaReautenticacion(correcta: Boolean) {
-        if (reautenticacion.anota(correcta)) bloquea()
-    }
-
-    /** Borrado total e irreversible: base y envoltura. */
+    /** Borrado total e irreversible: base, envoltura y lo anotado de los fallos. */
     fun restablece() {
-        (_estado.value as? EstadoBoveda.Abierta)?.db?.cierra()
+        (_estado.value as? EstadoBoveda.Abierta)?.let {
+            it.sincronizacion.cierra()
+            it.db.cierra()
+        }
         BaseBoveda.borraArchivos(directorio)
         prefs.borraTodo()
+        fallos.borra()
         _estado.value = EstadoBoveda.SinConfigurar
     }
 
-    // --- Freno a la fuerza bruta -----------------------------------------
+    // --- Boveda incompleta -----------------------------------------------
+
+    /** Por si ya se devolvio a su carpeta el archivo que faltaba. */
+    fun vuelveAMirar() {
+        if (_estado.value !is EstadoBoveda.Incompleta) return
+        prefs.relee()
+        _estado.value = enDisco()
+    }
 
     /**
-     * Cuanto falta para volver a aceptar intentos. La logica —los dos relojes,
-     * el reinicio que vuelve a armar el castigo— vive en el nucleo ([Freno]) y
-     * es la misma que en Android; las propiedades estan probadas en FrenoTest
-     * y, contra las preferencias de verdad, en CandadoTest.
+     * Empieza una boveda nueva dejando lo que quedaba de la anterior en la misma
+     * carpeta, con otro nombre: si algun dia aparece el archivo que falta, todavia se
+     * puede abrir.
      */
-    fun segundosDeEspera(): Int = freno.segundosDeEspera()
-
-    private fun registraFallo(): Apertura = when (val fallo = freno.registraFallo()) {
-        is Freno.Fallo.Borrar -> {
-            restablece()
-            Apertura.Borrada
+    fun empiezaDeNuevo() {
+        if (_estado.value !is EstadoBoveda.Incompleta) return
+        val sufijo = ".anterior-${reloj.pared()}"
+        listOf(BaseBoveda.NOMBRE, PreferenciasBoveda.ARCHIVO).map(directorio::resolve).filter(Files::exists).forEach {
+            Files.move(it, it.resolveSibling("${it.fileName}$sufijo"))
         }
-        is Freno.Fallo.Castigo -> Apertura.Incorrecta(fallo.fallos, fallo.segundos)
+        prefs.relee()
+        _estado.value = enDisco()
     }
+
+    /** Cuanto falta para volver a aceptar intentos. Ver [Freno]. */
+    fun segundosDeEspera(): Int = candado.segundosDeEspera()
 
     companion object {
         /** Techo del castigo, y por tanto techo de cualquier espera posible. */

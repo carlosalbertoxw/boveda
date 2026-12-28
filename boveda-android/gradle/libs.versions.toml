@@ -1,14 +1,35 @@
+# Las versiones de las tres builds. Es un solo archivo para que el nucleo y las dos
+# apps no se desajusten: boveda-desktop y boveda-nucleo lo leen desde su
+# settings.gradle.kts. Vive aqui porque Android Studio y Dependabot lo buscan en la
+# carpeta gradle/ de una build.
+
 [versions]
-agp = "9.5.3"
-# La misma version de Kotlin que boveda-desktop y boveda-nucleo: el nucleo se
-# compila dentro de esta build y conviene que todo salga del mismo compilador.
+# --- Las tres ---
 # No sube a 2.5 mientras CodeQL no la soporte: el analisis (obligatorio en
 # main) no compila con ella. Ver el ignore de .github/dependabot.yml.
 kotlin = "2.4.21"
+coroutines = "1.11.0"
+junit = "4.13.2"
+detekt = "1.23.8"
+
+# --- Nucleo y escritorio ---
+# En Android org.json viene de fabrica. Usar la misma API en escritorio mantiene el
+# formato del respaldo identico byte a byte, incluidos los espacios de toString(2).
+json = "20261213"
+# Los codigos QR, en el nucleo.
+zxing = "3.6.0"
+
+# --- Escritorio ---
+compose = "1.13.0"
+# Solo para pedirle a Windows que excluya la ventana de capturas de pantalla.
+jna = "5.19.1"
+
+# --- Android ---
+agp = "9.5.3"
 ksp = "2.3.16"
 coreKtx = "1.20.0"
-lifecycle = "2.11.0"
-activityCompose = "1.13.0"
+lifecycle = "2.11.1"
+activityCompose = "1.13.1"
 composeBom = "2026.12.00"
 navigationCompose = "2.10.2"
 room = "2.8.5"
@@ -24,24 +45,28 @@ fragment = "1.9.2"
 # mano para no quedarse con una version de 2020.
 appcompat = "1.8.0"
 sqlcipher = "4.22.0"
-coroutines = "1.11.0"
+# La camara, para escanear el codigo de la app principal. El codigo lo lee ZXing,
+# en el nucleo: nada de servicios de Google.
+camerax = "1.7.0"
 # navigation-compose arrastra kotlinx-serialization 1.7.3, y room-testing (solo
 # en las pruebas instrumentadas) trae el json 1.8.1, que necesita el core 1.8.
 # Las instrumentadas heredan las versiones de la app, asi que sin esto quedan
 # mezcladas y MigracionTest revienta con AbstractMethodError. El core 1.13 trae
 # ademas el BOM de kotlinx-serialization, que sube ese json a su misma version.
 kotlinxSerialization = "1.13.0"
-junit = "4.13.2"
 androidxJunit = "1.3.0"
 androidxTestCore = "1.7.0"
 robolectric = "4.18.1"
-detekt = "1.23.8"
 
 [libraries]
-# El codigo compartido con escritorio: cripto, formato del respaldo, fusion y
-# papelera. Sin version porque no se descarga: settings.gradle.kts lo incluye
-# desde ../boveda-nucleo con includeBuild.
+# El codigo que comparten las dos apps. Sin version porque no se descarga: el
+# settings.gradle.kts de cada una lo incluye desde ../boveda-nucleo con includeBuild.
 boveda-nucleo = { module = "com.carlosalbertoxw.boveda:boveda-nucleo" }
+kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
+kotlinx-coroutines-swing = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-swing", version.ref = "coroutines" }
+json = { group = "org.json", name = "json", version.ref = "json" }
+zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
+jna-platform = { group = "net.java.dev.jna", name = "jna-platform", version.ref = "jna" }
 
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycle" }
@@ -53,7 +78,6 @@ androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", versi
 androidx-ui = { group = "androidx.compose.ui", name = "ui" }
 androidx-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics" }
 androidx-material3 = { group = "androidx.compose.material3", name = "material3" }
-androidx-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
 androidx-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 androidx-navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigationCompose" }
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
@@ -62,6 +86,9 @@ androidx-room-testing = { group = "androidx.room", name = "room-testing", versio
 androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
 androidx-fragment = { group = "androidx.fragment", name = "fragment", version.ref = "fragment" }
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
+androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camerax" }
+androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camerax" }
+androidx-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
 sqlcipher-android = { group = "net.zetetic", name = "sqlcipher-android", version.ref = "sqlcipher" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-serialization-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-core", version.ref = "kotlinxSerialization" }
@@ -74,6 +101,8 @@ robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "
 detekt-formatting = { group = "io.gitlab.arturbosch.detekt", name = "detekt-formatting", version.ref = "detekt" }
 
 [plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+compose = { id = "org.jetbrains.compose", version.ref = "compose" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 # AGP 9 compila Kotlin por su cuenta y ya no se aplica este plugin. Se declara
 # solo en el build.gradle.kts raiz, sin aplicarlo, para fijar que version del

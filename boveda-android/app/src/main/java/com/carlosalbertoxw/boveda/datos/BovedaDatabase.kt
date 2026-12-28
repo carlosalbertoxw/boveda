@@ -9,13 +9,15 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 @Database(
-    entities = [CredencialFila::class, HistorialFila::class],
-    version = 2,
+    entities = [CredencialFila::class, HistorialFila::class, CambioFila::class, EstadoFila::class],
+    version = 3,
     exportSchema = true
 )
 abstract class BovedaDatabase : RoomDatabase() {
 
     abstract fun credencialDao(): CredencialDao
+
+    abstract fun sincronizacionDao(): SincronizacionDao
 
     companion object {
         const val NOMBRE = "boveda.db"
@@ -68,6 +70,57 @@ abstract class BovedaDatabase : RoomDatabase() {
         }
 
         /**
+         * Las dos tablas de la sincronizacion. No toca nada de lo que ya habia.
+         *
+         * El INSERT apunta todas las entradas en la bitacora, papelera incluida:
+         * sin el, no constarian hasta que alguien las cambiara.
+         */
+        private val DE_2_A_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `cambios` (" +
+                        "`numero` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`credencialId` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_cambios_credencialId` " +
+                        "ON `cambios` (`credencialId`)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `estado_local` (" +
+                        "`clave` TEXT NOT NULL, `valor` TEXT NOT NULL, PRIMARY KEY(`clave`))"
+                )
+                db.execSQL("INSERT INTO `cambios` (`credencialId`) SELECT `id` FROM `credenciales` ORDER BY `id`")
+            }
+        }
+
+        /**
+         * Los disparadores que llenan la bitacora: cualquier escritura en una
+         * entrada o en su historial le da el numero siguiente, en la misma
+         * transaccion. Room no sabe declararlos en el esquema, asi que se crean al
+         * abrir, y valen igual para una base nueva que para una migrada.
+         *
+         * Se borra la fila y se pone otra, en vez de INSERT OR REPLACE: dentro de un
+         * disparador manda la politica de conflictos de quien lo disparo, y un
+         * INSERT normal de Room convertiria el REPLACE en un error.
+         */
+        internal val BITACORA = object : Callback() {
+            override fun onOpen(db: SupportSQLiteDatabase) {
+                val vigiladas = listOf("credenciales" to "id", "historial_contrasenas" to "credencialId")
+                for ((tabla, columna) in vigiladas) {
+                    for ((cuando, fila) in listOf("INSERT" to "NEW", "UPDATE" to "NEW", "DELETE" to "OLD")) {
+                        db.execSQL(
+                            "CREATE TRIGGER IF NOT EXISTS `bitacora_${tabla}_$cuando` " +
+                                "AFTER $cuando ON `$tabla` BEGIN " +
+                                "DELETE FROM `cambios` WHERE `credencialId` = $fila.`$columna`; " +
+                                "INSERT INTO `cambios` (`credencialId`) VALUES ($fila.`$columna`); END"
+                        )
+                    }
+                }
+            }
+        }
+
+        /**
          * Politica de migracion: **siempre explicita, nunca destructiva.**
          *
          * En una app normal, `fallbackToDestructiveMigration` es una salida
@@ -87,7 +140,7 @@ abstract class BovedaDatabase : RoomDatabase() {
          * Es `internal` y no privada para que MigracionTest pruebe exactamente
          * esta lista: el ayudante de Room no ve las que se pasan al builder.
          */
-        internal val MIGRACIONES: Array<Migration> = arrayOf(DE_1_A_2)
+        internal val MIGRACIONES: Array<Migration> = arrayOf(DE_1_A_2, DE_2_A_3)
 
         /**
          * A diferencia de una app normal, esta base NO se abre al arrancar: se
@@ -116,8 +169,12 @@ abstract class BovedaDatabase : RoomDatabase() {
             )
                 .openHelperFactory(SupportOpenHelperFactory(frase))
                 .addMigrations(*MIGRACIONES)
+                .addCallback(BITACORA)
                 .build()
         }
+
+        fun existe(contexto: Context): Boolean =
+            contexto.applicationContext.getDatabasePath(NOMBRE).exists()
 
         /** Borra el archivo y sus diarios. Se usa al restablecer la boveda. */
         fun borraArchivos(contexto: Context) {

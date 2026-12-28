@@ -22,6 +22,8 @@ class LicenciasTest {
         // Y lo que Skia compila dentro, con la direccion de cada licencia.
         listOf("FreeType", "HarfBuzz", "ICU", "libpng", "zlib", "Expat", "libjpeg-turbo", "libwebp")
             .forEach { assertTrue("falta $it", texto.contains(it)) }
+        assertTrue(texto.contains("ZXing"))
+        assertTrue(texto.contains("CameraX"))
         assertTrue(texto.contains("Apache License"))
         assertTrue(texto.contains("Bóveda"))
     }

@@ -3,6 +3,7 @@ package com.carlosalbertoxw.boveda
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -10,21 +11,28 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
+import com.carlosalbertoxw.boveda.datos.BaseBoveda
 import com.carlosalbertoxw.boveda.datos.Credencial
+import com.carlosalbertoxw.boveda.escritorio.ServidorHttps
 import com.carlosalbertoxw.boveda.seguridad.EstadoBoveda
 import com.carlosalbertoxw.boveda.ui.ModeloBoveda
+import com.carlosalbertoxw.boveda.ui.RaizBoveda
 import com.carlosalbertoxw.boveda.ui.pantallas.PantallaAjustes
 import com.carlosalbertoxw.boveda.ui.pantallas.PantallaAlta
 import com.carlosalbertoxw.boveda.ui.pantallas.PantallaDetalle
+import com.carlosalbertoxw.boveda.ui.pantallas.PantallaEditor
+import com.carlosalbertoxw.boveda.ui.pantallas.PantallaSincronizacion
 import com.carlosalbertoxw.boveda.ui.pantallas.SEGUNDOS_VISIBLE
 import com.carlosalbertoxw.boveda.ui.tema.TemaBoveda
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.net.InetAddress
 
 /**
  * Las protecciones que viven en la interfaz y no en las capas de abajo.
@@ -48,7 +56,10 @@ class PantallasTest {
 
     @Before
     fun arranca() {
-        aplicacion = AplicacionBoveda(carpeta.root.toPath())
+        aplicacion = AplicacionBoveda(
+            carpeta.root.toPath(),
+            servidor = ServidorHttps(InetAddress.getLoopbackAddress())
+        )
         modelo = ModeloBoveda(aplicacion)
     }
 
@@ -105,12 +116,107 @@ class PantallasTest {
     }
 
     @Test
+    fun `si falta un archivo de la boveda se dice cual y no se ofrece crear otra`() = runComposeUiTest {
+        bovedaConUnaEntrada()
+        aplicacion.gestor.bloquea()
+        carpeta.root.resolve(BaseBoveda.NOMBRE).delete()
+        aplicacion = AplicacionBoveda(carpeta.root.toPath())
+        modelo = ModeloBoveda(aplicacion)
+        setContent { TemaBoveda { RaizBoveda(aplicacion, modelo) } }
+
+        onNodeWithText(Textos.INCOMPLETA_TITULO).assertExists()
+        onNodeWithText("no «${BaseBoveda.NOMBRE}»", substring = true).assertExists()
+        onNodeWithText(Textos.ALTA_CREAR).assertDoesNotExist()
+    }
+
+    @Test
+    fun `los fallos recientes se ven y se borran desde ajustes`() = runComposeUiTest {
+        bovedaConUnaEntrada()
+        aplicacion.gestor.fallos.anota("sincronizar", IllegalStateException(secreto))
+        setContent { TemaBoveda { PantallaAjustes(aplicacion, modelo, {}, {}) } }
+
+        onNodeWithText(Textos.AJUSTES_FALLOS_VER).performScrollTo().performClick()
+        onNodeWithText("sincronizar · IllegalStateException", substring = true).assertExists()
+        onNodeWithText(secreto, substring = true).assertDoesNotExist()
+
+        onNodeWithText(Textos.AJUSTES_FALLOS_BORRAR).performClick()
+        assertTrue(aplicacion.gestor.fallos.lee().isEmpty())
+    }
+
+    @Test
     fun `las licencias de terceros se pueden leer desde ajustes`() = runComposeUiTest {
         bovedaConUnaEntrada()
-        setContent { TemaBoveda { PantallaAjustes(aplicacion, modelo) {} } }
+        setContent { TemaBoveda { PantallaAjustes(aplicacion, modelo, {}, {}) } }
 
         onNodeWithText(Textos.AJUSTES_LICENCIAS_VER).performScrollTo().performClick()
 
         onNodeWithText("ZETETIC LLC", substring = true).assertExists()
+    }
+
+    @Test
+    fun `si otro equipo cambia la entrada, el editor no pierde lo tecleado ni pisa el cambio`() = runComposeUiTest {
+        val id = bovedaConUnaEntrada()
+        val db = (aplicacion.gestor.estado.value as EstadoBoveda.Abierta).db
+        var volvio = 0
+        setContent { TemaBoveda { PantallaEditor(modelo, id) { volvio++ } } }
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText("carlos")).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Banco").performTextInput("Mi ")
+
+        runBlocking {
+            val dao = db.credencialDao()
+            val deOtro = dao.una(id)!!.copy(contrasena = "la del otro", actualizadoEn = System.currentTimeMillis() + 5)
+            dao.actualiza(deOtro)
+        }
+        waitForIdle()
+        onNodeWithText("Mi Banco", substring = true).assertExists()
+        onNodeWithText(Textos.GUARDAR).performClick()
+
+        waitUntil(timeoutMillis = 10_000) { aplicacion.avisos.mensaje.value == Textos.FALLO_CAMBIADA }
+        assertEquals(0, volvio)
+        onNodeWithText("Mi Banco", substring = true).assertExists()
+        assertEquals("la del otro", runBlocking { db.credencialDao().una(id)!!.contrasena })
+    }
+
+    @Test
+    fun `guardar vuelve una sola vez y solo cuando ya quedo guardado`() = runComposeUiTest {
+        bovedaConUnaEntrada()
+        val db = (aplicacion.gestor.estado.value as EstadoBoveda.Abierta).db
+        var volvio = 0
+        setContent { TemaBoveda { PantallaEditor(modelo, 0) { volvio++ } } }
+        onNodeWithText(Textos.EDITOR_TITULO_CAMPO).performTextInput("Correo")
+        onNodeWithText(Textos.EDITOR_CONTRASENA).performTextInput("melon-42")
+
+        onNodeWithText(Textos.GUARDAR).performClick()
+        waitUntil(timeoutMillis = 10_000) { volvio > 0 }
+
+        assertEquals(1, volvio)
+        assertEquals(listOf("Banco", "Correo"), runBlocking { db.credencialDao().listaCompleta().map { it.titulo } })
+    }
+
+    @Test
+    fun `ser principal pide la maestra antes de ensenar el codigo`() = runComposeUiTest {
+        bovedaConUnaEntrada()
+        setContent { TemaBoveda { PantallaSincronizacion(aplicacion, modelo) {} } }
+
+        onNodeWithText(Textos.SINCRO_ACTIVAR).performScrollTo().performClick()
+        waitUntil(timeoutMillis = 10_000) {
+            onAllNodes(hasText(Textos.SINCRO_ES_PRINCIPAL)).fetchSemanticsNodes().isNotEmpty()
+        }
+        onNodeWithText(Textos.SINCRO_SIN_EQUIPOS).assertExists()
+        onNodeWithText(Textos.SINCRO_VINCULAR).performScrollTo().performClick()
+        onNodeWithText(Textos.CONTRASENA_MAESTRA).performTextInput("no es esta")
+        onNodeWithText(Textos.REAUTENTICA_CONTINUAR).performClick()
+        waitUntil(timeoutMillis = 30_000) {
+            aplicacion.avisos.mensaje.value == Textos.AVISO_RESPALDO_MAESTRA_INCORRECTA
+        }
+        onNodeWithContentDescription(Textos.VINCULO_QR).assertDoesNotExist()
+
+        onNodeWithText(Textos.SINCRO_VINCULAR).performClick()
+        onNodeWithText(Textos.CONTRASENA_MAESTRA).performTextInput(maestra)
+        onNodeWithText(Textos.REAUTENTICA_CONTINUAR).performClick()
+        waitUntil(timeoutMillis = 30_000) {
+            onAllNodes(hasContentDescription(Textos.VINCULO_QR)).fetchSemanticsNodes().isNotEmpty()
+        }
+        aplicacion.gestor.bloquea()
     }
 }

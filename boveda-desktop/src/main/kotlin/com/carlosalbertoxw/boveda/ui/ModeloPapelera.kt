@@ -3,7 +3,10 @@ package com.carlosalbertoxw.boveda.ui
 import com.carlosalbertoxw.boveda.AplicacionBoveda
 import com.carlosalbertoxw.boveda.Textos
 import com.carlosalbertoxw.boveda.datos.Credencial
+import com.carlosalbertoxw.boveda.datos.enPapelera
 import com.carlosalbertoxw.boveda.seguridad.EstadoBoveda
+import com.carlosalbertoxw.boveda.sincronizacion.FalloDeSincronizacion
+import com.carlosalbertoxw.boveda.sincronizacion.Motivo
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,7 +25,7 @@ import kotlinx.coroutines.flow.stateIn
  * Vive solo mientras la pantalla de la papelera esta delante.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class ModeloPapelera(aplicacion: AplicacionBoveda) : Modelo(aplicacion.avisos) {
+class ModeloPapelera(aplicacion: AplicacionBoveda) : Modelo(aplicacion) {
 
     private val gestor = aplicacion.gestor
     private val avisos = aplicacion.avisos
@@ -39,25 +42,27 @@ class ModeloPapelera(aplicacion: AplicacionBoveda) : Modelo(aplicacion.avisos) {
             .stateIn(alcance, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun restaura(credencial: Credencial) = lanza {
-        val dao = daoAbierto() ?: return@lanza
-        dao.restaura(credencial.id)
+        gestor.escribe { dao, _ ->
+            if (dao.una(credencial.id) == null) throw FalloDeSincronizacion(Motivo.CAMBIADA)
+            dao.restaura(credencial.id)
+        } ?: return@lanza
         avisos.muestra(Textos.avisoRestaurada(credencial.titulo))
     }
 
     /** Esta si borra. Con su historial detras y sin vuelta atras. */
     fun borraDeVerdad(credencial: Credencial) = lanza {
-        val dao = daoAbierto() ?: return@lanza
-        dao.borraDeVerdad(credencial.id)
+        gestor.escribe { dao, _ ->
+            // Si otro equipo la acaba de restaurar, ya no es algo que se quiera destruir.
+            if (dao.una(credencial.id)?.enPapelera != true) throw FalloDeSincronizacion(Motivo.CAMBIADA)
+            dao.borraDeVerdad(credencial.id)
+        } ?: return@lanza
         avisos.muestra(Textos.avisoBorradaParaSiempre(credencial.titulo))
     }
 
     fun vacia() = lanza {
-        val dao = daoAbierto() ?: return@lanza
-        val cuantas = entradas.value.size
-        dao.vaciaPapelera()
+        val cuantas = gestor.escribe { dao, _ ->
+            dao.listaConPapelera().count { it.enPapelera }.also { dao.vaciaPapelera() }
+        } ?: return@lanza
         avisos.muestra(Textos.avisoPapeleraVaciada(cuantas))
     }
-
-    private fun daoAbierto() =
-        (gestor.estado.value as? EstadoBoveda.Abierta)?.db?.credencialDao()
 }

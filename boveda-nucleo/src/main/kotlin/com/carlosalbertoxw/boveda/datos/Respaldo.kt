@@ -197,8 +197,8 @@ object Respaldo {
 
         return try {
             Lectura.Ok(descomponeCuerpo(claro), sobre.optString("creado"))
-        } catch (e: JSONException) {
-            Lectura.Corrupto(e.message ?: "el contenido no se entiende")
+        } catch (_: JSONException) {
+            Lectura.Corrupto("el contenido no se entiende")
         } finally {
             Sobre.borra(claro)
         }
