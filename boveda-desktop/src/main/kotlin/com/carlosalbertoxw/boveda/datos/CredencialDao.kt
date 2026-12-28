@@ -22,7 +22,7 @@ import kotlinx.coroutines.flow.map
  * destruyen datos se llaman `borra...DeVerdad`, `vacia...` o `purga`, y todas
  * nacen de un gesto explicito del usuario o del vencimiento del plazo.
  */
-class CredencialDao internal constructor(private val base: BaseBoveda) {
+class CredencialDao internal constructor(private val base: BaseBoveda) : Credenciales {
 
     // --- Listados ---------------------------------------------------------
 
@@ -42,8 +42,11 @@ class CredencialDao internal constructor(private val base: BaseBoveda) {
      * si un respaldo trae algo repetido: si la papelera no contara, importar un
      * archivo dejaria una copia activa al lado de la que se acaba de borrar.
      */
-    suspend fun listaConPapelera(): List<Credencial> =
+    override suspend fun listaConPapelera(): List<Credencial> =
         base.lee().credenciales.sortedWith(POR_TITULO)
+
+    /** Una entrada, este o no en la papelera, o null si ya no existe. */
+    override suspend fun una(id: Long): Credencial? = base.lee().credenciales.firstOrNull { it.id == id }
 
     fun historialDe(credencialId: Long): Flow<List<HistorialContrasena>> =
         base.contenido
@@ -51,7 +54,7 @@ class CredencialDao internal constructor(private val base: BaseBoveda) {
             .distinctUntilChanged()
 
     /** Todo el historial de una vez, para el respaldo. */
-    suspend fun historialCompleto(): List<HistorialContrasena> =
+    override suspend fun historialCompleto(): List<HistorialContrasena> =
         base.lee().historial.sortedWith(RECIENTE_PRIMERO)
 
     // --- Alta y edicion ---------------------------------------------------
@@ -63,7 +66,7 @@ class CredencialDao internal constructor(private val base: BaseBoveda) {
      * contrasena original —justo la que uno quiere recuperar— seria la unica
      * que nunca estuvo ahi.
      */
-    suspend fun inserta(credencial: Credencial): Long = base.transaccion { c ->
+    override suspend fun inserta(credencial: Credencial): Long = base.transaccion { c ->
         insertaEn(c, credencial, historialInicial(credencial))
     }
 
@@ -71,7 +74,7 @@ class CredencialDao internal constructor(private val base: BaseBoveda) {
      * Guarda los cambios y, solo si la contrasena cambio, anota la nueva y le
      * pasa la marca. Corregir el titulo o las notas no ensucia el historial.
      */
-    suspend fun actualiza(credencial: Credencial) = base.transaccion { c ->
+    override suspend fun actualiza(credencial: Credencial) = base.transaccion { c ->
         val anterior = c.credenciales.firstOrNull { it.id == credencial.id }
             ?: return@transaccion c to Unit
         val credenciales = c.credenciales.map { if (it.id == credencial.id) credencial else it }
@@ -79,7 +82,7 @@ class CredencialDao internal constructor(private val base: BaseBoveda) {
             return@transaccion c.copy(credenciales = credenciales) to Unit
         }
         val nueva = HistorialContrasena(
-            id = c.siguienteIdHistorial,
+            id = Ids.nuevo(),
             credencialId = credencial.id,
             contrasena = credencial.contrasena,
             creadoEn = credencial.actualizadoEn,
@@ -87,13 +90,13 @@ class CredencialDao internal constructor(private val base: BaseBoveda) {
         )
         c.copy(
             credenciales = credenciales,
-            historial = desmarca(c.historial, credencial.id) + nueva,
-            siguienteIdHistorial = c.siguienteIdHistorial + 1
+            historial = desmarca(c.historial, credencial.id) + nueva
         ) to Unit
     }
 
     /**
      * Mueve la marca a una contrasena anterior y la vuelve la de la entrada.
+     * Devuelve false si esa contrasena ya no estaba en el historial.
      *
      * No se crea una fila nueva: la marca se desplaza a la que ya estaba. Si se
      * anotara otra vez, ir y volver dos veces llenaria el historial de copias de
@@ -103,7 +106,7 @@ class CredencialDao internal constructor(private val base: BaseBoveda) {
         val fila = c.historial.firstOrNull { it.id == entrada.id }
         val credencial = c.credenciales.firstOrNull { it.id == entrada.credencialId }
         if (fila == null || credencial == null || fila.credencialId != credencial.id) {
-            return@transaccion c to Unit
+            return@transaccion c to false
         }
         c.copy(
             credenciales = c.credenciales.map {
@@ -116,12 +119,12 @@ class CredencialDao internal constructor(private val base: BaseBoveda) {
                     else -> it.copy(actual = false)
                 }
             }
-        ) to Unit
+        ) to true
     }
 
     // --- Papelera ---------------------------------------------------------
 
-    suspend fun mandaAPapelera(id: Long, cuando: Long) = base.transaccion { c ->
+    override suspend fun mandaAPapelera(id: Long, cuando: Long) = base.transaccion { c ->
         if (c.credenciales.none { it.id == id }) return@transaccion c to Unit
         c.copy(credenciales = c.credenciales.map { if (it.id == id) it.copy(eliminadoEn = cuando) else it }) to Unit
     }
@@ -183,10 +186,8 @@ class CredencialDao internal constructor(private val base: BaseBoveda) {
      * archivo. Antes era vaciar y luego insertar una a una: un fallo a mitad
      * dejaba la boveda a medio reemplazar, y cada entrada reescribia y forzaba
      * al disco el archivo entero.
-     *
-     * Los contadores se conservan, igual que en [vacia]: un id no se reusa.
      */
-    suspend fun reemplazaTodo(entradas: List<Respaldo.Entrada>) = base.transaccion { c ->
+    override suspend fun reemplazaTodo(entradas: List<Respaldo.Entrada>) = base.transaccion { c ->
         var nuevo = c.copy(credenciales = emptyList(), historial = emptyList())
         entradas.forEach {
             nuevo = insertaEn(nuevo, it.credencial, it.historial.ifEmpty { historialInicial(it.credencial) }).first
@@ -195,7 +196,7 @@ class CredencialDao internal constructor(private val base: BaseBoveda) {
     }
 
     /** Importar fusionando: lo nuevo y lo actualizado entran juntos o no entra nada. */
-    suspend fun aplicaFusion(plan: Fusion.Plan) = base.transaccion { c ->
+    override suspend fun aplicaFusion(plan: Fusion.Plan) = base.transaccion { c ->
         var nuevo = c
         plan.nuevas.forEach {
             nuevo = insertaEn(nuevo, it.credencial, it.historial.ifEmpty { historialInicial(it.credencial) }).first
@@ -207,7 +208,6 @@ class CredencialDao internal constructor(private val base: BaseBoveda) {
     // --- Borrado total ----------------------------------------------------
 
     suspend fun vacia() = base.transaccion { c ->
-        // Los contadores se conservan: un id no se reusa ni tras vaciar.
         c.copy(credenciales = emptyList(), historial = emptyList()) to Unit
     }
 
@@ -218,15 +218,11 @@ class CredencialDao internal constructor(private val base: BaseBoveda) {
         credencial: Credencial,
         historial: List<HistorialContrasena>
     ): Pair<Contenido, Long> {
-        val id = c.siguienteIdCredencial
-        val filas = historial.mapIndexed { i, h ->
-            h.copy(id = c.siguienteIdHistorial + i, credencialId = id)
-        }
+        val id = Ids.nuevo()
+        val filas = historial.map { it.copy(id = Ids.nuevo(), credencialId = id) }
         return c.copy(
             credenciales = c.credenciales + credencial.copy(id = id),
-            historial = c.historial + filas,
-            siguienteIdCredencial = id + 1,
-            siguienteIdHistorial = c.siguienteIdHistorial + filas.size
+            historial = c.historial + filas
         ) to id
     }
 
@@ -240,13 +236,10 @@ class CredencialDao internal constructor(private val base: BaseBoveda) {
         historial: List<HistorialContrasena>
     ): Contenido {
         if (c.credenciales.none { it.id == credencial.id }) return c
-        val filas = historial.mapIndexed { i, h ->
-            h.copy(id = c.siguienteIdHistorial + i, credencialId = credencial.id)
-        }
+        val filas = historial.map { it.copy(id = Ids.nuevo(), credencialId = credencial.id) }
         return c.copy(
             credenciales = c.credenciales.map { if (it.id == credencial.id) credencial else it },
-            historial = c.historial.filterNot { it.credencialId == credencial.id } + filas,
-            siguienteIdHistorial = c.siguienteIdHistorial + filas.size
+            historial = c.historial.filterNot { it.credencialId == credencial.id } + filas
         )
     }
 

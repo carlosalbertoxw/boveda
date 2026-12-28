@@ -11,14 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -43,8 +35,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.carlosalbertoxw.boveda.R
+import com.carlosalbertoxw.boveda.Trazo
 import com.carlosalbertoxw.boveda.datos.Papelera
 import com.carlosalbertoxw.boveda.ui.ModeloBoveda
+import com.carlosalbertoxw.boveda.ui.tema.imagen
 import kotlinx.coroutines.delay
 import java.text.DateFormat
 import java.util.Date
@@ -89,7 +83,7 @@ fun PantallaDetalle(
                 navigationIcon = {
                     IconButton(onClick = alVolver) {
                         Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
+                            Trazo.VOLVER.imagen,
                             contentDescription = stringResource(R.string.volver)
                         )
                     }
@@ -97,7 +91,7 @@ fun PantallaDetalle(
                 actions = {
                     IconButton(onClick = { confirmaBorrado = true }) {
                         Icon(
-                            Icons.Filled.Delete,
+                            Trazo.BORRAR.imagen,
                             contentDescription = stringResource(R.string.eliminar)
                         )
                     }
@@ -107,7 +101,7 @@ fun PantallaDetalle(
         floatingActionButton = {
             FloatingActionButton(onClick = alEditar) {
                 Icon(
-                    Icons.Filled.Edit,
+                    Trazo.EDITAR.imagen,
                     contentDescription = stringResource(R.string.detalle_editar)
                 )
             }
@@ -151,8 +145,8 @@ fun PantallaDetalle(
                         )
                         IconButton(onClick = { visible = !visible }) {
                             Icon(
-                                if (visible) Icons.Filled.VisibilityOff
-                                else Icons.Filled.Visibility,
+                                if (visible) Trazo.OCULTAR.imagen
+                                else Trazo.VER.imagen,
                                 contentDescription = stringResource(
                                     if (visible) R.string.ocultar else R.string.mostrar
                                 )
@@ -162,7 +156,7 @@ fun PantallaDetalle(
                             onClick = { modelo.copia(etiquetaContrasena, actual.contrasena) }
                         ) {
                             Icon(
-                                Icons.Filled.ContentCopy,
+                                Trazo.COPIAR.imagen,
                                 contentDescription = stringResource(R.string.copiar)
                             )
                         }
@@ -181,7 +175,7 @@ fun PantallaDetalle(
             // la misma pantalla, y esta ya tiene una. Se va a verlas a
             // proposito, igual que se entra a esta entrada a proposito.
             OutlinedButton(onClick = alHistorial, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.History, contentDescription = null)
+                Icon(Trazo.HISTORIAL.imagen, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.detalle_historial))
             }
@@ -261,7 +255,7 @@ private fun PantallaVacia(alVolver: () -> Unit) {
                 navigationIcon = {
                     IconButton(onClick = alVolver) {
                         Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
+                            Trazo.VOLVER.imagen,
                             contentDescription = stringResource(R.string.volver)
                         )
                     }
@@ -289,7 +283,7 @@ private fun CampoCopiable(etiqueta: String, valor: String, alCopiar: () -> Unit)
             }
             IconButton(onClick = alCopiar) {
                 Icon(
-                    Icons.Filled.ContentCopy,
+                    Trazo.COPIAR.imagen,
                     contentDescription = stringResource(R.string.copiar_campo, etiqueta)
                 )
             }

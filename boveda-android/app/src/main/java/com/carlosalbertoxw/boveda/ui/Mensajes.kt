@@ -1,9 +1,12 @@
 package com.carlosalbertoxw.boveda.ui
 
 import android.content.Context
+import androidx.annotation.StringRes
 import com.carlosalbertoxw.boveda.R
 import com.carlosalbertoxw.boveda.datos.GestorRespaldo
 import com.carlosalbertoxw.boveda.seguridad.Apertura
+import com.carlosalbertoxw.boveda.sincronizacion.Enlace
+import com.carlosalbertoxw.boveda.sincronizacion.Motivo
 
 /**
  * Como se cuenta al usuario lo que devolvieron las capas de abajo.
@@ -28,6 +31,32 @@ fun mensajeDe(contexto: Context, resultado: Apertura): String? = when (resultado
     is Apertura.EnEspera -> contexto.getString(R.string.aviso_en_espera, resultado.segundos)
     is Apertura.Borrada -> contexto.getString(R.string.aviso_borrada)
     is Apertura.Falla -> resultado.mensaje
+}
+
+@StringRes
+@Suppress("CyclomaticComplexMethod") // Es una tabla: un texto por motivo.
+fun mensajeDe(motivo: Motivo): Int = when (motivo) {
+    Motivo.OTRA_VERSION -> R.string.fallo_otra_version
+    Motivo.CAMBIADA -> R.string.fallo_cambiada
+    Motivo.ES_PRINCIPAL -> R.string.fallo_es_principal
+    Motivo.YA_CONECTADO -> R.string.fallo_ya_conectado
+    Motivo.NO_ES_PRINCIPAL -> R.string.fallo_no_es_principal
+    Motivo.SIN_RED -> R.string.fallo_sin_red
+    Motivo.NO_ENCONTRADA -> R.string.fallo_no_encontrada
+    Motivo.CODIGO_VENCIDO -> R.string.fallo_codigo_vencido
+    Motivo.CODIGO_AJENO -> R.string.fallo_codigo_ajeno
+}
+
+/** Que le pasa a la conexion con la principal, o null si esta bien. */
+@StringRes
+fun mensajeDe(enlace: Enlace): Int? = when (enlace) {
+    Enlace.AL_DIA -> null
+    Enlace.BUSCANDO -> R.string.enlace_buscando
+    Enlace.SIN_CONEXION -> R.string.enlace_sin_conexion
+    Enlace.DESVINCULADO -> R.string.enlace_desvinculado
+    Enlace.OTRA_VERSION -> R.string.enlace_otra_version
+    Enlace.RECHAZADO -> R.string.enlace_rechazado
+    Enlace.FALLO -> R.string.enlace_fallo
 }
 
 fun mensajeDe(contexto: Context, resultado: GestorRespaldo.Exportacion): String = when (resultado) {

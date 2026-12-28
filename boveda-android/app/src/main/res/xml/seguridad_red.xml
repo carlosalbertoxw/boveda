@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Cinturon y tirantes. Sin permiso de INTERNET esto ya es inalcanzable, pero
-  si algun dia alguien agrega el permiso sin pensarlo, esta politica sigue
-  prohibiendo texto claro y no confia en ninguna CA agregada por el usuario,
-  que es como se monta un proxy que intercepta trafico.
+  La sincronizacion no se apoya en esta politica: su conexion solo acepta el
+  certificado exacto de la app principal, y ninguna CA, ni del sistema ni del
+  usuario, puede avalar otro (ver Tls en el nucleo). Esto es para todo lo demas:
+  si alguien agrega otra conexion sin pensarlo, sigue prohibido el texto claro y
+  no se confia en una CA agregada por el usuario, que es como se monta un proxy
+  que intercepta trafico.
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false">

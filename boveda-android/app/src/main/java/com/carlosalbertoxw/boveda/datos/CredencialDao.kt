@@ -28,7 +28,7 @@ import kotlinx.coroutines.flow.Flow
  * nacen de un gesto explicito del usuario o del vencimiento del plazo.
  */
 @Dao
-abstract class CredencialDao {
+abstract class CredencialDao : Credenciales {
 
     // --- Listados ---------------------------------------------------------
 
@@ -59,7 +59,11 @@ abstract class CredencialDao {
      * archivo dejaria una copia activa al lado de la que se acaba de borrar.
      */
     @Query("SELECT * FROM credenciales ORDER BY titulo COLLATE NOCASE ASC")
-    abstract suspend fun listaConPapelera(): List<Credencial>
+    abstract override suspend fun listaConPapelera(): List<Credencial>
+
+    /** Una entrada, este o no en la papelera, o null si ya no existe. */
+    @Query("SELECT * FROM credenciales WHERE id = :id")
+    abstract override suspend fun una(id: Long): Credencial?
 
     @Query(
         "SELECT * FROM historial_contrasenas WHERE credencialId = :credencialId " +
@@ -69,7 +73,7 @@ abstract class CredencialDao {
 
     /** Todo el historial de una vez, para el respaldo. */
     @Query("SELECT * FROM historial_contrasenas ORDER BY creadoEn DESC, id DESC")
-    abstract suspend fun historialCompleto(): List<HistorialContrasena>
+    abstract override suspend fun historialCompleto(): List<HistorialContrasena>
 
     // --- Alta y edicion ---------------------------------------------------
 
@@ -81,8 +85,8 @@ abstract class CredencialDao {
      * que nunca estuvo ahi.
      */
     @Transaction
-    open suspend fun inserta(credencial: Credencial): Long {
-        val id = insertaFila(credencial.aFila())
+    override suspend fun inserta(credencial: Credencial): Long {
+        val id = insertaFila(credencial.copy(id = Ids.nuevo()).aFila())
         insertaEnHistorial(
             HistorialContrasena(
                 credencialId = id,
@@ -99,10 +103,10 @@ abstract class CredencialDao {
      * pasa la marca. Corregir el titulo o las notas no ensucia el historial.
      */
     @Transaction
-    open suspend fun actualiza(credencial: Credencial) {
-        val anterior = filaPorId(credencial.id)
+    override suspend fun actualiza(credencial: Credencial) {
+        val anterior = una(credencial.id) ?: return
         actualizaFila(credencial.aFila())
-        if (anterior != null && anterior.contrasena == credencial.contrasena) return
+        if (anterior.contrasena == credencial.contrasena) return
         desmarcaHistorial(credencial.id)
         insertaEnHistorial(
             HistorialContrasena(
@@ -129,8 +133,8 @@ abstract class CredencialDao {
         historial: List<HistorialContrasena>
     ): Long {
         if (historial.isEmpty()) return inserta(credencial)
-        val id = insertaFila(credencial.aFila())
-        insertaEnHistorial(historial.map { it.copy(id = 0, credencialId = id) })
+        val id = insertaFila(credencial.copy(id = Ids.nuevo()).aFila())
+        insertaEnHistorial(historial.map { it.copy(credencialId = id) })
         return id
     }
 
@@ -148,32 +152,36 @@ abstract class CredencialDao {
         credencial: Credencial,
         historial: List<HistorialContrasena>
     ) {
-        if (filaPorId(credencial.id) == null) return
+        if (una(credencial.id) == null) return
         actualizaFila(credencial.aFila())
         borraHistorialDe(credencial.id)
-        insertaEnHistorial(historial.map { it.copy(id = 0, credencialId = credencial.id) })
+        insertaEnHistorial(historial.map { it.copy(credencialId = credencial.id) })
     }
 
     /**
      * Mueve la marca a una contrasena anterior y la vuelve la de la entrada.
+     * Devuelve false si esa contrasena ya no estaba en el historial.
      *
      * No se crea una fila nueva: la marca se desplaza a la que ya estaba. Si se
      * anotara otra vez, ir y volver dos veces llenaria el historial de copias de
      * las mismas dos contrasenas y dejaria de leerse.
      */
     @Transaction
-    open suspend fun usaDelHistorial(entrada: HistorialContrasena, ahora: Long) {
-        val credencial = filaPorId(entrada.credencialId) ?: return
-        val nueva = credencial.copy(contrasena = entrada.contrasena, actualizadoEn = ahora)
+    open suspend fun usaDelHistorial(entrada: HistorialContrasena, ahora: Long): Boolean {
+        val credencial = una(entrada.credencialId)
+        val fila = filaDelHistorial(entrada.id)
+        if (credencial == null || fila == null || fila.credencialId != credencial.id) return false
+        val nueva = credencial.copy(contrasena = fila.contrasena, actualizadoEn = ahora)
         actualizaFila(nueva.aFila())
-        desmarcaHistorial(entrada.credencialId)
-        marcaComoActual(entrada.id)
+        desmarcaHistorial(credencial.id)
+        marcaComoActual(fila.id)
+        return true
     }
 
     // --- Papelera ---------------------------------------------------------
 
     @Query("UPDATE credenciales SET eliminadoEn = :cuando WHERE id = :id")
-    abstract suspend fun mandaAPapelera(id: Long, cuando: Long)
+    abstract override suspend fun mandaAPapelera(id: Long, cuando: Long)
 
     @Query("UPDATE credenciales SET eliminadoEn = NULL WHERE id = :id")
     abstract suspend fun restaura(id: Long)
@@ -223,10 +231,10 @@ abstract class CredencialDao {
     abstract suspend fun borraDelHistorial(id: Long): Int
 
     open suspend fun insertaEnHistorial(entrada: HistorialContrasena) =
-        insertaFilaHistorial(entrada.aFila())
+        insertaFilaHistorial(entrada.copy(id = Ids.nuevo()).aFila())
 
     open suspend fun insertaEnHistorial(entradas: List<HistorialContrasena>) =
-        insertaFilasHistorial(entradas.map { it.aFila() })
+        insertaFilasHistorial(entradas.map { it.copy(id = Ids.nuevo()).aFila() })
 
     // --- Importacion -------------------------------------------------------
 
@@ -237,14 +245,14 @@ abstract class CredencialDao {
      * reemplazar.
      */
     @Transaction
-    open suspend fun reemplazaTodo(entradas: List<Respaldo.Entrada>) {
+    override suspend fun reemplazaTodo(entradas: List<Respaldo.Entrada>) {
         vacia()
         entradas.forEach { insertaConHistorial(it.credencial, it.historial) }
     }
 
     /** Importar fusionando: lo nuevo y lo actualizado entran juntos o no entra nada. */
     @Transaction
-    open suspend fun aplicaFusion(plan: Fusion.Plan) {
+    override suspend fun aplicaFusion(plan: Fusion.Plan) {
         plan.nuevas.forEach { insertaConHistorial(it.credencial, it.historial) }
         plan.actualizadas.forEach { reemplazaConHistorial(it.credencial, it.historial) }
     }
@@ -275,8 +283,8 @@ abstract class CredencialDao {
     @Insert
     protected abstract suspend fun insertaFilasHistorial(filas: List<HistorialFila>)
 
-    @Query("SELECT * FROM credenciales WHERE id = :id")
-    protected abstract suspend fun filaPorId(id: Long): Credencial?
+    @Query("SELECT * FROM historial_contrasenas WHERE id = :id")
+    protected abstract suspend fun filaDelHistorial(id: Long): HistorialContrasena?
 
     @Query("DELETE FROM credenciales WHERE id = :id")
     protected abstract suspend fun borraFila(id: Long)

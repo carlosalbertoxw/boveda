@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,7 +25,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import com.carlosalbertoxw.boveda.Textos
+import com.carlosalbertoxw.boveda.Trazo
 import com.carlosalbertoxw.boveda.ui.ModeloBoveda
+import com.carlosalbertoxw.boveda.ui.tema.imagen
 
 @Composable
 fun PantallaDesbloqueo(modelo: ModeloBoveda) {
@@ -51,7 +51,7 @@ fun PantallaDesbloqueo(modelo: ModeloBoveda) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(
-            Icons.Filled.Lock,
+            Trazo.CANDADO.imagen,
             contentDescription = null,
             modifier = Modifier.size(56.dp),
             tint = MaterialTheme.colorScheme.primary

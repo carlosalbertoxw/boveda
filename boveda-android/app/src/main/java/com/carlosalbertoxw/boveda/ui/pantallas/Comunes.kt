@@ -10,9 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,8 +41,10 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import com.carlosalbertoxw.boveda.R
+import com.carlosalbertoxw.boveda.Trazo
 import com.carlosalbertoxw.boveda.seguridad.Generador
 import com.carlosalbertoxw.boveda.seguridad.Kdf
+import com.carlosalbertoxw.boveda.ui.tema.imagen
 
 /**
  * Segundos que una contrasena descubierta aguanta antes de taparse sola.
@@ -147,7 +146,7 @@ fun CampoSecreto(
             IconButton(onClick = { visible = !visible }) {
                 Icon(
                     imageVector =
-                    if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                    if (visible) Trazo.OCULTAR.imagen else Trazo.VER.imagen,
                     contentDescription = stringResource(
                         if (visible) R.string.ocultar else R.string.mostrar
                     )

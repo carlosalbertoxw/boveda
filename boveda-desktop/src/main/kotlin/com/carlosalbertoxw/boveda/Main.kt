@@ -49,10 +49,10 @@ fun main() {
     val directorio = Rutas.directorioDatos()
     try {
         ArchivoSeguro.creaDirectorioPrivado(directorio)
-    } catch (e: Exception) {
+    } catch (_: Exception) {
         JOptionPane.showMessageDialog(
             null,
-            Textos.errorCarpetaDatos(directorio.toString(), e.message.orEmpty()),
+            Textos.errorCarpetaDatos(directorio.toString()),
             Textos.NOMBRE_APP,
             JOptionPane.ERROR_MESSAGE
         )

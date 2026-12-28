@@ -1,6 +1,7 @@
 package com.carlosalbertoxw.boveda.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -30,14 +31,17 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import com.carlosalbertoxw.boveda.AplicacionBoveda
 import com.carlosalbertoxw.boveda.seguridad.EstadoBoveda
+import com.carlosalbertoxw.boveda.ui.pantallas.FranjaDeEnlace
 import com.carlosalbertoxw.boveda.ui.pantallas.PantallaAjustes
 import com.carlosalbertoxw.boveda.ui.pantallas.PantallaAlta
 import com.carlosalbertoxw.boveda.ui.pantallas.PantallaDesbloqueo
 import com.carlosalbertoxw.boveda.ui.pantallas.PantallaDetalle
 import com.carlosalbertoxw.boveda.ui.pantallas.PantallaEditor
 import com.carlosalbertoxw.boveda.ui.pantallas.PantallaHistorial
+import com.carlosalbertoxw.boveda.ui.pantallas.PantallaIncompleta
 import com.carlosalbertoxw.boveda.ui.pantallas.PantallaListado
 import com.carlosalbertoxw.boveda.ui.pantallas.PantallaPapelera
+import com.carlosalbertoxw.boveda.ui.pantallas.PantallaSincronizacion
 
 /** La ventana de la app, para colgarle los dialogos nativos del sistema. */
 val LocalVentana = staticCompositionLocalOf<ComposeWindow?> { null }
@@ -69,8 +73,9 @@ fun RaizBoveda(aplicacion: AplicacionBoveda, modelo: ModeloBoveda) {
         // columna legible, centrada.
         Box(Modifier.fillMaxSize().padding(relleno), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
-                when (estado) {
+                when (val como = estado) {
                     is EstadoBoveda.SinConfigurar -> PantallaAlta(modelo)
+                    is EstadoBoveda.Incompleta -> PantallaIncompleta(modelo, como.falta)
                     is EstadoBoveda.Cerrada -> PantallaDesbloqueo(modelo)
                     is EstadoBoveda.Abierta -> BovedaAbierta(aplicacion, modelo)
                 }
@@ -86,6 +91,7 @@ private sealed interface Destino {
     data class Historial(val id: Long) : Destino
     data object Papelera : Destino
     data object Ajustes : Destino
+    data object Sincronizacion : Destino
 }
 
 @Composable
@@ -93,15 +99,30 @@ private fun BovedaAbierta(aplicacion: AplicacionBoveda, modelo: ModeloBoveda) {
     val pila = remember { mutableStateListOf<Destino>(Destino.Listado) }
     val focoBusqueda = remember { FocusRequester() }
 
-    fun ve(destino: Destino) { pila.add(destino) }
-    fun vuelve() { if (pila.size > 1) pila.removeAt(pila.lastIndex) }
-
     // Atajos de teclado de escritorio. Viven con la boveda abierta y se
     // retiran al cerrarla: con el candado puesto no hay nada a lo que ir.
     DisposableEffect(Unit) {
         aplicacion.atajos = { evento -> atajo(evento, pila, modelo, focoBusqueda) }
         onDispose { aplicacion.atajos = null }
     }
+
+    val sincronizacion by modelo.sincronizacion.collectAsState()
+
+    Column {
+        if (sincronizacion.necesitaAyuda) FranjaDeEnlace(sincronizacion.enlace)
+        Destinos(aplicacion, modelo, pila, focoBusqueda)
+    }
+}
+
+@Composable
+private fun Destinos(
+    aplicacion: AplicacionBoveda,
+    modelo: ModeloBoveda,
+    pila: SnapshotStateList<Destino>,
+    focoBusqueda: FocusRequester
+) {
+    fun ve(destino: Destino) { pila.add(destino) }
+    fun vuelve() { if (pila.size > 1) pila.removeAt(pila.lastIndex) }
 
     when (val destino = pila.last()) {
         Destino.Listado -> PantallaListado(
@@ -122,7 +143,13 @@ private fun BovedaAbierta(aplicacion: AplicacionBoveda, modelo: ModeloBoveda) {
         is Destino.Historial -> PantallaHistorial(modelo, destino.id, alVolver = ::vuelve)
         Destino.Papelera -> PantallaPapelera(aplicacion, alVolver = ::vuelve)
         is Destino.Editor -> PantallaEditor(modelo, destino.id, alVolver = ::vuelve)
-        Destino.Ajustes -> PantallaAjustes(aplicacion, modelo, alVolver = ::vuelve)
+        Destino.Ajustes -> PantallaAjustes(
+            aplicacion = aplicacion,
+            modelo = modelo,
+            alSincronizar = { ve(Destino.Sincronizacion) },
+            alVolver = ::vuelve
+        )
+        Destino.Sincronizacion -> PantallaSincronizacion(aplicacion, modelo, alVolver = ::vuelve)
     }
 }
 

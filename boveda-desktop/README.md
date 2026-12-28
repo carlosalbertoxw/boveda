@@ -1,6 +1,6 @@
 # Bóveda para escritorio
 
-Gestor de contraseñas para Windows, macOS y Linux, sin conexión. Es la versión de escritorio de
+Gestor de contraseñas para Windows, macOS y Linux, sin internet. Es la versión de escritorio de
 [Bóveda para Android](../boveda-android), que vive en el mismo repositorio: tiene las mismas
 funciones, la misma interfaz y **el mismo formato de respaldo**. Un archivo exportado en el teléfono se importa aquí, y
 al revés.
@@ -8,6 +8,10 @@ al revés.
 - **Kotlin + Compose Multiplatform (Material 3)**: el mismo lenguaje y el mismo modelo de interfaz
   que la app de Android. El cifrado, el formato del respaldo, la fusión, la papelera y el freno a la
   fuerza bruta no se copian: las dos apps usan el mismo [núcleo compartido](../boveda-nucleo).
+
+- **Sincronización opcional** por la red local: esta app puede ser la principal, a la que se conectan
+  los teléfonos y otras computadoras, o conectarse a otra. Ver
+  [docs/sincronizacion.md](../docs/sincronizacion.md).
 
 ---
 
@@ -49,15 +53,48 @@ un runtime de Java recortado dentro, así que quien instala no necesita tener Ja
 | macOS | `./gradlew packageDmg` | `build/compose/binaries/main/dmg/` |
 | Linux | `./gradlew packageDeb` o `packageRpm` | `build/compose/binaries/main/deb/` |
 
-Con un tag `vX.Y.Z`, [publica.yml](../.github/workflows/publica.yml) genera los instaladores de los tres
-sistemas, cada uno en su propio runner, y los deja en un Release en borrador junto con el APK firmado,
-un `SHA256SUMS` y una *attestation* de procedencia por archivo.
+Con un tag `vX.Y.Z`, [publica.yml](../.github/workflows/publica.yml) genera los instaladores y las
+versiones portables de los tres sistemas, cada uno en su propio runner, y los deja en un Release en borrador junto con el APK firmado,
+la lista de componentes (`./gradlew sbom`), un `SHA256SUMS` y una *attestation* de procedencia por
+archivo.
 
 La primera vez en Windows se descarga WiX 3 automáticamente. El `upgradeUuid` del `.msi` está fijo
 en `build.gradle.kts` y no debe cambiar nunca: es lo que permite que una versión nueva actualice la
 instalación anterior en vez de duplicarla.
 
-**Firma.** Los instaladores salen **sin firmar**: a diferencia del APK, no hay certificado de
+**La app y los datos van en carpetas distintas.** En Windows se instala en `%LOCALAPPDATA%\BovedaApp`
+y la bóveda está en `%LOCALAPPDATA%\Boveda`. Importa porque el desinstalador que genera jpackage borra
+su carpeta entera, con todo lo que haya dentro. La 1.0.0 sí se instalaba en la de los datos:
+
+- **Actualizar desde la 1.0.0 es seguro** con cualquier instalador posterior. Actualizar la
+  desinstala, así que antes el instalador nuevo cambia lo que ella tiene apuntado para borrar; si no
+  lo consigue, se detiene sin tocar nada (`accionesDelInstalador` en `build.gradle.kts`).
+- **Desinstalar la 1.0.0 a mano borra la bóveda**, y eso ya no se puede corregir desde aquí. Antes hay
+  que actualizar, o exportar un respaldo y guardarlo en otra carpeta.
+
+[InstalacionTest](src/test/kotlin/com/carlosalbertoxw/boveda/InstalacionTest.kt) vigila que las dos
+carpetas no vuelvan a coincidir.
+
+### Versión portable
+
+La misma app con su runtime, en un solo archivo comprimido y sin instalador: se descomprime en
+cualquier carpeta y se abre `Boveda.exe` en Windows, `Boveda.app` en macOS o, en Linux, el programa de
+la carpeta `bin`.
+
+```bash
+./gradlew packagePortable
+```
+
+Sale en `build/compose/binaries/main/portable/`, como los instaladores solo para el sistema donde
+corre la build: `.zip` en Windows y macOS, `.tar.gz` en Linux, para conservar los permisos.
+
+Portable quiere decir que no se instala, no que la bóveda viaje con ella: los datos van a la carpeta
+de siempre ([abajo](#dónde-viven-los-datos)), la misma que usa la app instalada. Tampoco se actualiza
+sola: para cambiar de versión se descomprime la nueva y se borra la carpeta anterior.
+
+### Firma
+
+Los instaladores y las portables salen **sin firmar**: a diferencia del APK, no hay certificado de
 firma de código para Windows ni para macOS. Sin firmar, Windows muestra SmartScreen al instalar y
 macOS exige abrir la app con clic derecho → *Abrir*; quien descarga puede comprobarlos igual con
 `SHA256SUMS` y la *attestation* del Release. Para firmarlos haría falta un certificado, firmar el
@@ -88,6 +125,7 @@ solo desenvuelve esa frase: cambiar la maestra es instantáneo y no recifra nada
 | Freno exponencial + borrado opcional | 3 intentos gratis, luego 15 s → 5 min, cruzando dos relojes; reiniciar el equipo vuelve a empezar la espera | [Freno.kt](../boveda-nucleo/src/main/kotlin/com/carlosalbertoxw/boveda/seguridad/Freno.kt) |
 | Tres fallos al volver a pedir la maestra cierran la bóveda | Al exportar o al cambiarla con la bóveda abierta; no cuenta para el borrado tras N intentos | [Freno.kt](../boveda-nucleo/src/main/kotlin/com/carlosalbertoxw/boveda/seguridad/Freno.kt) |
 | Escritura atómica | Temporal privado desde que nace + `fsync` + renombrado: un corte de luz no deja nada a medias | [ArchivoSeguro.kt](src/main/kotlin/com/carlosalbertoxw/boveda/datos/ArchivoSeguro.kt) |
+| HTTPS con certificado fijado | Solo si se activa la sincronización y con la bóveda abierta: atiende en la red local a los equipos vinculados, cada uno con su llave | [ServidorHttps.kt](src/main/kotlin/com/carlosalbertoxw/boveda/escritorio/ServidorHttps.kt) |
 | Una sola instancia | Dos copias abiertas no se pisan los cambios | [InstanciaUnica.kt](src/main/kotlin/com/carlosalbertoxw/boveda/escritorio/InstanciaUnica.kt) |
 
 **La contraseña maestra no se guarda en ningún lado, ni siquiera como hash.** Las iteraciones se
@@ -101,9 +139,14 @@ guardan junto a la sal y se suben solas al desbloquear, igual que en Android.
 | macOS | `~/Library/Application Support/Boveda` |
 | Linux | `$XDG_DATA_HOME/boveda` o `~/.local/share/boveda`, con permisos `700`/`600` |
 
-Dentro hay tres archivos: `boveda.dat` (la base cifrada), `boveda_config.properties` (sal,
-iteraciones y la frase envuelta; ningún secreto en claro) y `boveda.lock`. La ruta también se muestra
-en *Ajustes*.
+Dentro están `boveda.dat` (la base cifrada), `boveda_config.properties` (sal, iteraciones y la frase
+envuelta; ningún secreto en claro) y `boveda.lock`. Si algo falló, también `fallos.txt`, la lista de
+*Ajustes › Fallos recientes*. La ruta se muestra en *Ajustes*.
+
+**Los dos primeros van juntos: uno sin el otro no se puede abrir.** Para copiar la bóveda a mano hay que
+copiar los dos, aunque lo normal es exportar un respaldo. Si falta uno, la app dice cuál y espera a que
+vuelva. También deja empezar otra bóveda, y entonces lo que quedaba no se borra: se queda en la misma
+carpeta como `boveda.dat.anterior-…` o `boveda_config.properties.anterior-…`.
 
 ### Qué cambió respecto a Android, y por qué
 
@@ -149,7 +192,7 @@ Funcionan exactamente igual que en Android; el razonamiento completo está en el
 - **Historial:** cada entrada guarda las contraseñas que tuvo con una marca en la actual; se puede
   volver a una anterior o borrar las viejas una por una. Solo se descubre una a la vez.
 - **Respaldo:** el mismo sobre JSON (versión 2, lee también la 1) con cabecera autenticada como AAD,
-  su propia contraseña y su propia sal. Exportar pide la maestra otra vez, y al tercer fallo seguido
+  su propia contraseña y su propia sal (`creado` y `entradas` son un rótulo sin autenticar). Exportar pide la maestra otra vez, y al tercer fallo seguido
   la bóveda se cierra. Importar ofrece fusionar o reemplazar todo, en una sola escritura del archivo:
   si algo falla a mitad, la bóveda queda como estaba.
 
@@ -209,6 +252,9 @@ respaldos que ya existen en los teléfonos, y la prueba lo detecta.
   intentos y la espera viven en `boveda_config.properties`, que cualquier programa con los permisos de
   tu usuario puede editar o copiar. Contra quien se lleva los archivos, la defensa es el coste de
   PBKDF2 por cada intento, y por eso conviene una maestra larga.
+- **Si este equipo es la principal, los demás se ponen al día a través de él.** Con la bóveda cerrada
+  —también por inactividad o al cambiar de ventana, según los ajustes— siguen guardando cada uno en su
+  copia, pero los cambios no llegan a los demás hasta que vuelva a abrirse.
 - **PBKDF2, no Argon2id**, por la misma razón que en Android y para no romper la compatibilidad.
 
 ---
@@ -227,6 +273,7 @@ src/main/kotlin/com/carlosalbertoxw/boveda/
 │   └── Portapapeles.kt      Copiado sensible con borrado automático
 ├── datos/
 │   ├── BaseBoveda.kt        El archivo cifrado (en lugar de SQLCipher + Room)
+│   ├── AlmacenBoveda.kt     Lo que la sincronización necesita de la base
 │   ├── CredencialDao.kt     La misma API que el DAO de Room; cada transacción, una escritura
 │   ├── ArchivoSeguro.kt     Escritura atómica y permisos privados
 │   └── GestorRespaldo.kt    Exportar e importar
@@ -234,24 +281,26 @@ src/main/kotlin/com/carlosalbertoxw/boveda/
 │   ├── Rutas.kt             Carpeta de datos de cada sistema
 │   ├── InstanciaUnica.kt    Una sola copia abierta por bóveda
 │   ├── ProteccionPantalla.kt Exclusión de capturas en Windows (JNA)
+│   ├── ServidorHttps.kt     La puerta de la app principal, dentro de la red local
+│   ├── NombreDelEquipo.kt   Cómo se llama esta computadora ante las demás
 │   ├── EventosDelSistema.kt Cerrar al suspender, apagar la pantalla o bloquear la sesión
 │   └── SelectorArchivos.kt  Diálogo nativo para abrir y guardar
 └── ui/
     ├── Modelo.kt            Lo que daba ViewModel: alcance, "ocupado" y avisos de error
-    ├── ModeloBoveda.kt / ModeloPapelera.kt / ModeloRespaldo.kt
+    ├── ModeloBoveda.kt / ModeloPapelera.kt / ModeloRespaldo.kt / ModeloSincronizacion.kt
     ├── Avisos.kt / Mensajes.kt
     ├── RaizBoveda.kt        Navegación colgada del candado, atajos de teclado
-    └── pantallas/           Alta, desbloqueo, listado, detalle, editor, historial, papelera, ajustes
+    └── pantallas/           Alta, desbloqueo, listado, detalle, editor, historial, papelera, ajustes,
+                             sincronización, bóveda incompleta
 ```
 
-El cifrado (`Sobre`, `Kdf`, `Generador`), el freno (`Freno`, `Reautenticacion`), el modelo
+El cifrado (`Sobre`, `Kdf`, `Generador`), el candado y su freno (`Candado`, `Freno`), el modelo
 (`Credencial`, `HistorialContrasena`), el formato del respaldo (`Respaldo`), la fusión (`Fusion`)
 y la papelera (`Papelera`) están en el [núcleo compartido](../boveda-nucleo), con sus pruebas.
 
 ## Pruebas
 
-Las del núcleo (criptografía, formato del respaldo, fusión, historial, papelera, freno,
-licencias y compatibilidad con la implementación de referencia) corren con
+Las del núcleo, incluida la compatibilidad con la implementación de referencia, corren con
 `./gradlew :boveda-nucleo:test`. Las de esta app:
 
 | Suite | Qué cubre |
@@ -259,7 +308,10 @@ licencias y compatibilidad con la implementación de referencia) corren con
 | `CandadoTest` | Freno a la fuerza bruta con reloj falso, reinicios, cambios de fecha, borrado tras N fallos |
 | `CierreAutomaticoTest` | Cierre por inactividad y al volver de otra ventana, incluido el tiempo con el equipo suspendido |
 | `PreferenciasBovedaTest` | Sal, iteraciones y sobre siempre juntos; que todo sobreviva a reabrir la app |
-| `FlujoBovedaTest` | Ciclo completo con las iteraciones reales: crear, cerrar, reabrir, archivo ilegible, archivo alterado |
+| `FlujoBovedaTest` | Ciclo completo con las iteraciones reales: crear, cerrar, reabrir, archivo ilegible, archivo alterado, y que si falta uno de los dos archivos no se abra ni se cree nada encima |
 | `FlujoPapeleraTest` | Papelera e historial con transacciones reales, verificando lo escrito en disco |
 | `FlujoRespaldoTest` | Exportar e importar contra la base real, incluido el respaldo de referencia; que reemplazar sea atómico y que tres maestras equivocadas cierren la bóveda |
-| `PantallasTest` | Las protecciones de la interfaz: crear la bóveda solo con maestras que coinciden, la contraseña tapada que se vuelve a tapar sola, las licencias en Ajustes |
+| `MigracionTest` | Que una bóveda de la versión anterior se abra completa, y que una transacción que falla no deje nada |
+| `SincronizacionTest` | Varias bóvedas reales hablándose por HTTPS: guardar sin conexión y juntarse después, conflictos, borrados, cortes en cada punto, tres equipos haciendo de todo al azar, códigos usados o vencidos, una principal falsa, una principal restaurada de una copia vieja, fallos que no son de la red, el candado, cambios de puerto |
+| `InstalacionTest` | Que en Windows la app no se instale en la carpeta de los datos |
+| `PantallasTest` | Que el editor no pise lo que cambió otro equipo ni pierda lo tecleado, que vincular pida la maestra, y las protecciones de la interfaz: crear la bóveda solo con maestras que coinciden, la contraseña tapada que se vuelve a tapar sola, las licencias y los fallos recientes en Ajustes, y el aviso de que falta un archivo |

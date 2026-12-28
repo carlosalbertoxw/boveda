@@ -1,13 +1,20 @@
 package com.carlosalbertoxw.boveda.ui
 
 import com.carlosalbertoxw.boveda.AplicacionBoveda
+import com.carlosalbertoxw.boveda.Fallos
 import com.carlosalbertoxw.boveda.Textos
+import com.carlosalbertoxw.boveda.datos.Buscador
 import com.carlosalbertoxw.boveda.datos.Credencial
 import com.carlosalbertoxw.boveda.datos.HistorialContrasena
 import com.carlosalbertoxw.boveda.datos.Papelera
+import com.carlosalbertoxw.boveda.datos.aparta
+import com.carlosalbertoxw.boveda.datos.guarda
 import com.carlosalbertoxw.boveda.seguridad.Apertura
 import com.carlosalbertoxw.boveda.seguridad.EstadoBoveda
 import com.carlosalbertoxw.boveda.seguridad.Portapapeles
+import com.carlosalbertoxw.boveda.sincronizacion.EstadoDeSincronizacion
+import com.carlosalbertoxw.boveda.sincronizacion.FalloDeSincronizacion
+import com.carlosalbertoxw.boveda.sincronizacion.Motivo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -26,7 +33,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.nio.file.Path
-import java.text.Normalizer
 
 /**
  * El unico camino de la interfaz hacia la boveda.
@@ -36,7 +42,7 @@ import java.text.Normalizer
  * observable en vez de como lecturas de disco a mitad de una recomposicion.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class ModeloBoveda(private val aplicacion: AplicacionBoveda) : Modelo(aplicacion.avisos) {
+class ModeloBoveda(private val aplicacion: AplicacionBoveda) : Modelo(aplicacion) {
 
     private val gestor = aplicacion.gestor
     private val avisos = aplicacion.avisos
@@ -64,27 +70,9 @@ class ModeloBoveda(private val aplicacion: AplicacionBoveda) : Modelo(aplicacion
             }
             .stateIn(alcance, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    private class Indexada(val credencial: Credencial, val buscable: String)
-
-    /** El texto por el que se busca, normalizado una sola vez por credencial y no una vez por tecla. */
-    private val indexadas: StateFlow<List<Indexada>> =
-        todas
-            .map { lista ->
-                lista.map { Indexada(it, sinAcentos("${it.titulo}\n${it.usuario}\n${it.sitio}")) }
-            }
-            .flowOn(Dispatchers.Default)
-            .stateIn(alcance, SharingStarted.WhileSubscribed(5_000), emptyList())
-
     /** La lista que ve el listado: la anterior, ya pasada por el buscador. */
     val credenciales: StateFlow<List<Credencial>> =
-        combine(indexadas, _busqueda) { lista, texto ->
-            if (texto.isBlank()) {
-                lista.map { it.credencial }
-            } else {
-                val aguja = sinAcentos(texto)
-                lista.filter { it.buscable.contains(aguja) }.map { it.credencial }
-            }
-        }
+        combine(todas.map(::Buscador), _busqueda) { buscador, texto -> buscador.busca(texto) }
             .flowOn(Dispatchers.Default)
             .stateIn(alcance, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -104,9 +92,7 @@ class ModeloBoveda(private val aplicacion: AplicacionBoveda) : Modelo(aplicacion
                     _busqueda.value = ""
                     return@collect
                 }
-                runCatching {
-                    estado.db.credencialDao().purga(Papelera.limite(System.currentTimeMillis()))
-                }
+                runCatching { gestor.purga() }
             }
         }
     }
@@ -156,13 +142,12 @@ class ModeloBoveda(private val aplicacion: AplicacionBoveda) : Modelo(aplicacion
 
     // --- Credenciales -----------------------------------------------------
 
-    fun guarda(credencial: Credencial) = lanza {
-        val dao = daoAbierto() ?: return@lanza
-        if (credencial.id == 0L) {
-            dao.inserta(credencial)
-        } else {
-            dao.actualiza(credencial.copy(actualizadoEn = System.currentTimeMillis()))
-        }
+    /** [alTerminar] solo corre si de verdad quedo guardada. */
+    fun guarda(credencial: Credencial, alTerminar: () -> Unit) = lanza {
+        gestor.escribe { dao, ahora ->
+            if (!dao.guarda(credencial, ahora)) throw FalloDeSincronizacion(Motivo.CAMBIADA)
+        } ?: return@lanza
+        alTerminar()
     }
 
     /**
@@ -170,8 +155,9 @@ class ModeloBoveda(private val aplicacion: AplicacionBoveda) : Modelo(aplicacion
      * papelera hasta que venza el plazo o alguien decida destruirla a mano.
      */
     fun mandaAPapelera(credencial: Credencial) = lanza {
-        val dao = daoAbierto() ?: return@lanza
-        dao.mandaAPapelera(credencial.id, System.currentTimeMillis())
+        gestor.escribe { dao, ahora ->
+            if (!dao.aparta(credencial.id, ahora)) throw FalloDeSincronizacion(Motivo.CAMBIADA)
+        } ?: return@lanza
         avisos.muestra(Textos.avisoALaPapelera(Papelera.DIAS_RETENCION))
     }
 
@@ -203,8 +189,9 @@ class ModeloBoveda(private val aplicacion: AplicacionBoveda) : Modelo(aplicacion
 
     /** Devuelve la marca de actual a una contrasena anterior, y con ella la entrada. */
     fun usaDelHistorial(entrada: HistorialContrasena) = lanza {
-        val dao = daoAbierto() ?: return@lanza
-        dao.usaDelHistorial(entrada, System.currentTimeMillis())
+        gestor.escribe { dao, ahora ->
+            if (!dao.usaDelHistorial(entrada, ahora)) throw FalloDeSincronizacion(Motivo.CAMBIADA)
+        } ?: return@lanza
         avisos.muestra(Textos.AVISO_HISTORIAL_RESTAURADA)
     }
 
@@ -214,8 +201,7 @@ class ModeloBoveda(private val aplicacion: AplicacionBoveda) : Modelo(aplicacion
      * reacciona a lo que de verdad paso.
      */
     fun borraDelHistorial(entrada: HistorialContrasena) = lanza {
-        val dao = daoAbierto() ?: return@lanza
-        val borradas = dao.borraDelHistorial(entrada.id)
+        val borradas = gestor.escribe { dao, _ -> dao.borraDelHistorial(entrada.id) } ?: return@lanza
         avisos.muestra(
             if (borradas > 0) Textos.AVISO_HISTORIAL_BORRADA else Textos.AVISO_HISTORIAL_ES_LA_ACTUAL
         )
@@ -249,7 +235,7 @@ class ModeloBoveda(private val aplicacion: AplicacionBoveda) : Modelo(aplicacion
 
     /** Un ajuste que no llega al disco no se muestra como cambiado. */
     private fun ajusta(cambio: () -> Unit) {
-        runCatching(cambio).onFailure { avisos.muestra(it.message ?: Textos.AVISO_GENERICO) }
+        runCatching(cambio).onFailure(::cuenta)
     }
 
     fun cambiaMaestra(actual: String, nueva: String) = lanza {
@@ -272,28 +258,35 @@ class ModeloBoveda(private val aplicacion: AplicacionBoveda) : Modelo(aplicacion
 
     fun restablece() {
         Portapapeles.limpiaTodo()
-        runCatching { gestor.restablece() }
-            .onFailure { avisos.muestra(it.message ?: Textos.AVISO_GENERICO) }
+        runCatching { gestor.restablece() }.onFailure(::cuenta)
         // Los ajustes volvieron a sus valores por omision junto con el resto.
         _minutosAutobloqueo.value = gestor.prefs.minutosAutobloqueo
         _segundosPortapapeles.value = gestor.prefs.segundosPortapapeles
         _borrarTrasFallos.value = gestor.prefs.borrarTrasFallos
     }
 
-    // --- Plomeria ---------------------------------------------------------
+    // --- Boveda incompleta ------------------------------------------------
 
-    /** El acceso a la base, o null si la boveda se cerro por el camino. */
-    private fun daoAbierto() =
-        (gestor.estado.value as? EstadoBoveda.Abierta)?.db?.credencialDao()
+    fun vuelveAMirar() = gestor.vuelveAMirar()
 
-    private companion object {
-        val ACENTOS = Regex("\\p{Mn}+")
-
-        /**
-         * Busca ignorando acentos y mayusculas: escribir "correo" debe
-         * encontrar "Correo electronico" y tambien "Corréo".
-         */
-        fun sinAcentos(texto: String): String =
-            Normalizer.normalize(texto.lowercase(), Normalizer.Form.NFD).replace(ACENTOS, "")
+    fun empiezaDeNuevo() {
+        runCatching { gestor.empiezaDeNuevo() }.onFailure(::cuenta)
     }
+
+    // --- Sincronizacion ---------------------------------------------------
+
+    /** Para la franja que avisa, en cualquier pantalla, de que algo impide ponerse al dia. */
+    val sincronizacion: StateFlow<EstadoDeSincronizacion> =
+        gestor.estado
+            .flatMapLatest {
+                (it as? EstadoBoveda.Abierta)?.sincronizacion?.estado ?: flowOf(EstadoDeSincronizacion())
+            }
+            .stateIn(alcance, SharingStarted.WhileSubscribed(5_000), EstadoDeSincronizacion())
+
+    // --- Fallos -----------------------------------------------------------
+
+    /** Lo ultimo que fallo sin esperarlo, para ensenarlo. Vacio si no hay nada. */
+    fun fallosRecientes(): String = Fallos.texto(gestor.fallos.lee())
+
+    fun borraFallos() = gestor.fallos.borra()
 }

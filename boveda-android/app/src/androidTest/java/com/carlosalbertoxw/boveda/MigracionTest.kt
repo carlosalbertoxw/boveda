@@ -103,6 +103,28 @@ class MigracionTest {
         }
     }
 
+    @Test
+    fun de_la_version_2_a_la_3_no_se_pierde_nada_y_todo_queda_apuntado() {
+        ayudante.createDatabase(BASE, 2).use { vieja ->
+            vieja.insert("credenciales", 0, fila("Banco", "carlos", "melon-42", 1_000L))
+            val borrada = fila("Correo", "yo", "sandia-7", 2_000L).apply { put("eliminadoEn", 3_000L) }
+            vieja.insert("credenciales", 0, borrada)
+        }
+
+        val nueva = ayudante.runMigrationsAndValidate(BASE, 3, true, *BovedaDatabase.MIGRACIONES)
+
+        nueva.query("SELECT titulo, contrasena, eliminadoEn FROM credenciales ORDER BY titulo").use { cursor ->
+            assertEquals(2, cursor.count)
+            assertTrue(cursor.moveToLast())
+            assertEquals("sandia-7", cursor.getString(1))
+            assertEquals(3_000L, cursor.getLong(2))
+        }
+        // La papelera tambien: un equipo conectado tiene que saber que existe.
+        nueva.query("SELECT credencialId FROM cambios ORDER BY numero").use { cursor ->
+            assertEquals(2, cursor.count)
+        }
+    }
+
     private fun fila(titulo: String, usuario: String, contrasena: String, cuando: Long) =
         ContentValues().apply {
             put("titulo", titulo)

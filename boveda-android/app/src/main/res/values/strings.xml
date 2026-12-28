@@ -124,7 +124,7 @@
     <string name="editor_generar">Generar una segura</string>
     <string name="editor_sitio">Sitio o app (opcional)</string>
     <string name="editor_notas">Notas (opcional)</string>
-    <string name="editor_nota_pie">Todo lo que escribas aquí se guarda cifrado dentro de la bóveda y no sale del teléfono.</string>
+    <string name="editor_nota_pie">Todo lo que escribas aquí se guarda cifrado dentro de la bóveda. Solo sale de este teléfono hacia la app principal, si lo conectas a ella.</string>
 
     <!-- Ajustes -->
     <string name="ajustes_titulo">Ajustes</string>
@@ -165,11 +165,16 @@
     <string name="ajustes_borrar_titulo">Borrar la bóveda</string>
     <string name="ajustes_borrar_explicacion">Elimina todas las entradas, la contraseña maestra y la llave del equipo. No hay copia en ningún lado, así que no se puede deshacer.</string>
     <string name="ajustes_borrar_boton">Borrar todo</string>
+    <string name="ajustes_fallos_titulo">Fallos recientes</string>
+    <string name="ajustes_fallos_explicacion">Cuándo falló algo, qué se estaba haciendo y de qué tipo fue el error. Nunca lo que guardas. Se queda en este teléfono.</string>
+    <string name="ajustes_fallos_ver">Ver fallos</string>
+    <string name="ajustes_fallos_ninguno">No hay ninguno.</string>
+    <string name="ajustes_fallos_borrar">Borrar la lista</string>
     <string name="ajustes_licencias_titulo">Licencias</string>
     <string name="ajustes_licencias_explicacion">Bóveda es software libre con licencia MIT. Usa componentes de otros proyectos, cada uno con su licencia.</string>
     <string name="ajustes_licencias_ver">Ver licencias</string>
     <string name="cerrar">Cerrar</string>
-    <string name="ajustes_sin_internet">Esta app no tiene permiso de internet. No hay sincronización, ni copia en la nube, ni telemetría: lo que guardas vive solo en este teléfono.</string>
+    <string name="ajustes_sin_internet">Esta app no usa internet. No hay copia en la nube ni telemetría: lo que guardas vive solo en este teléfono y, si activas la sincronización, en los equipos que tú vincules por tu red local.</string>
 
     <!-- Diálogo: cambiar maestra -->
     <string name="cambio_actual">Contraseña actual</string>
@@ -197,6 +202,13 @@
     <!-- Diálogo: borrado total -->
     <string name="borrado_palabra">BORRAR</string>
     <string name="borrado_instruccion">Se perderán todas las entradas. Escribe BORRAR para confirmar.</string>
+
+    <!-- Bóveda incompleta -->
+    <string name="incompleta_titulo">La bóveda está incompleta</string>
+    <string name="incompleta_datos">La contraseña maestra sigue configurada, pero el archivo cifrado con tus entradas ya no está en este teléfono.</string>
+    <string name="incompleta_envoltura">El archivo cifrado con tus entradas sigue en este teléfono, pero falta la configuración con la que tu contraseña maestra lo abre. Sin ella no se puede descifrar.</string>
+    <string name="incompleta_salida">No se borró nada. Si tienes un respaldo, o la bóveda sincronizada en otro equipo, empieza una nueva y recupera tus entradas desde Ajustes.</string>
+    <string name="incompleta_empieza">Empezar una bóveda nueva</string>
 
     <!-- Avisos: apertura de la bóveda -->
     <string name="aviso_incorrecta_espera">Contraseña incorrecta. Espera %1$d s antes de reintentar.</string>
@@ -244,6 +256,7 @@
     <string name="aviso_importar_no_es_respaldo">Ese archivo no es un respaldo de Bóveda.</string>
 
     <!-- Errores de las capas de abajo -->
+    <string name="error_ya_hay_boveda">Aquí ya hay archivos de una bóveda: no se creó otra encima.</string>
     <string name="error_no_configurada">La bóveda no está configurada.</string>
     <string name="error_atajo_inactivo">El atajo no está activo.</string>
     <string name="error_atajo_invalido">El atajo dejó de ser válido. Usa tu contraseña maestra.</string>
@@ -256,4 +269,53 @@
     <string name="error_archivo_grande">El archivo es demasiado grande.</string>
     <string name="error_version_no_soportada">El archivo es de la versión %1$d y esta app lee la %2$d.</string>
     <string name="error_respaldo_danado">El respaldo está dañado: %1$s.</string>
+
+    <!-- Sincronizacion -->
+    <string name="sincro_titulo">Sincronización</string>
+    <string name="sincro_explicacion">La misma bóveda en varios equipos, por tu red local y sin internet.</string>
+    <string name="sincro_abrir">Configurar sincronización</string>
+    <string name="sincro_conectar_titulo">Conectar con la principal</string>
+    <string name="sincro_conectar_explicacion">La principal es Bóveda en una computadora. Ahí abre Ajustes › Sincronización, actívala como principal y elige «Vincular equipo»: te enseña el código que hay que escanear.</string>
+    <string name="sincro_conectar_condiciones">En este teléfono puedes guardar siempre, esté o no la principal. Cuando los dos equipos están en la misma red y con la bóveda abierta, los cambios de cada uno llegan al otro sin perder ninguna contraseña.</string>
+    <string name="sincro_escanear">Escanear código</string>
+    <string name="sincro_pegar">Pegar código</string>
+    <string name="sincro_conectando">Conectando…</string>
+    <string name="sincro_conectado_a">Conectado a %1$s</string>
+    <string name="sincro_al_dia">Al día</string>
+    <string name="sincro_conectado_explicacion">Aquí puedes guardar siempre, esté o no la app principal. Cuando los dos equipos están en la misma red y con la bóveda abierta, los cambios de cada uno llegan al otro.</string>
+    <string name="sincro_pendientes">Entradas por enviar a la principal: %1$d</string>
+    <string name="sincro_desconectar">Desconectar este teléfono</string>
+    <string name="sincro_desconectar_titulo">¿Desconectar este teléfono?</string>
+    <string name="sincro_desconectar_aviso">Se queda con la bóveda como está hoy y sigue por su cuenta. Lo que cambies aquí desde ahora, y lo que aún no se haya enviado, ya no llega a los demás equipos.</string>
+    <string name="sincro_desconectar_confirmar">Desconectar</string>
+
+    <string name="conectar_aviso">Lo que hay en la bóveda de este teléfono se junta con lo de la principal, y los dos quedan con todo. Si una cuenta está en los dos, vale la versión más reciente y la otra contraseña queda en su historial.</string>
+    <string name="conectar_maestra">Tu contraseña maestra de este teléfono no cambia, ni tiene que ser la misma que la de la principal.</string>
+    <string name="conectar_codigo">Pega aquí el código</string>
+    <string name="conectar_confirmar">Conectar</string>
+
+    <string name="escaner_titulo">Escanea el código</string>
+    <string name="escaner_sin_permiso">Para escanear hace falta permiso de cámara. La imagen no se guarda ni sale del teléfono. También puedes pegar el código.</string>
+    <string name="escaner_abrir_permisos">Abrir permisos</string>
+    <string name="escaner_fallo">No se pudo abrir la cámara.</string>
+
+    <string name="aviso_conectado">Conectado. Este teléfono ya comparte la bóveda de la app principal.</string>
+    <string name="aviso_desconectado">Este teléfono vuelve a trabajar por su cuenta.</string>
+
+    <string name="enlace_buscando">Buscando a la app principal…</string>
+    <string name="enlace_sin_conexion">Sin conexión con la app principal. Puedes seguir guardando: se pondrán al día al encontrarse.</string>
+    <string name="enlace_desvinculado">La app principal desvinculó este teléfono. Lo que guardes se queda solo aquí hasta que vuelvas a conectarlo en Ajustes › Sincronización.</string>
+    <string name="enlace_otra_version">La app principal tiene otra versión de Bóveda. Lo que guardes se queda solo aquí hasta que actualices los dos equipos.</string>
+    <string name="enlace_rechazado">La app principal no aceptó lo que guardaste aquí. Sigue en este teléfono; exporta un respaldo por si acaso.</string>
+    <string name="enlace_fallo">La sincronización falló en este teléfono; no es la red. Lo que guardes se queda aquí mientras tanto. Mira Ajustes › Fallos recientes.</string>
+
+    <string name="fallo_otra_version">Los dos equipos tienen versiones distintas de Bóveda. Actualízalos.</string>
+    <string name="fallo_cambiada">No se guardó: esta entrada cambió en otro equipo. Vuelve a abrirla para ver cómo quedó.</string>
+    <string name="fallo_es_principal">Este equipo es el principal. Desactívalo antes de conectarlo a otro.</string>
+    <string name="fallo_ya_conectado">Este teléfono ya está conectado a otra app principal.</string>
+    <string name="fallo_no_es_principal">Este equipo no está atendiendo como principal.</string>
+    <string name="fallo_sin_red">Este teléfono no está en ninguna red. Conéctalo a la misma que la computadora.</string>
+    <string name="fallo_no_encontrada">No encontré a la app principal. Revisa que los dos equipos estén en la misma red, que su bóveda siga abierta y que el sistema le permita a Bóveda usar la red.</string>
+    <string name="fallo_codigo_vencido">Ese código ya se usó o caducó. Pide uno nuevo en la principal.</string>
+    <string name="fallo_codigo_ajeno">Ese código no es de Bóveda.</string>
 </resources>

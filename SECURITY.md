@@ -19,7 +19,8 @@ Recibirás respuesta en un plazo razonable. Una vez corregido, el fallo se descr
 
 ## Cómo comprobar una versión descargada
 
-Cada versión se publica como un Release de este repositorio con un `SHA256SUMS` y una
+Cada versión se publica como un Release de este repositorio con la lista de componentes de cada app
+(los `.cdx.json`, en formato CycloneDX; la 1.0.0 no la trae), un `SHA256SUMS` y una
 *attestation* de procedencia por archivo, que prueba que salió del CI de este repositorio y de
 ese tag. Antes de instalar:
 
@@ -47,5 +48,9 @@ Sí interesan especialmente:
 
 - cualquier forma de leer el contenido de la bóveda o de un respaldo sin su contraseña;
 - respaldos alterados que se importen sin que el descifrado falle;
+- cualquier forma de leer o cambiar la bóveda desde la red sin ser un equipo vinculado, o de
+  hacerse pasar por la app principal (el diseño está en
+  [docs/sincronizacion.md](docs/sincronizacion.md));
+- que quede algo de la bóveda en la lista de *Ajustes › Fallos recientes*;
 - incompatibilidades del formato del respaldo entre Android y escritorio;
 - dependencias con vulnerabilidades conocidas que afecten a la app.

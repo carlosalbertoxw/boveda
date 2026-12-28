@@ -18,6 +18,7 @@ import com.carlosalbertoxw.boveda.seguridad.EstadoBoveda
 import com.carlosalbertoxw.boveda.ui.pantallas.SEGUNDOS_VISIBLE
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -128,5 +129,42 @@ class PantallasTest {
         compose.onNodeWithText(texto(R.string.ajustes_licencias_ver)).performScrollTo().performClick()
 
         compose.onNodeWithText("ZETETIC LLC", substring = true).assertExists()
+    }
+
+    @Test
+    fun el_editor_vuelve_solo_cuando_ya_quedo_guardado() {
+        bovedaConUnaEntrada()
+        abreLaApp()
+        esperaTexto("Banco")
+
+        compose.onNodeWithContentDescription(texto(R.string.listado_nueva_entrada)).performClick()
+        compose.onNodeWithText(texto(R.string.editor_titulo_campo)).performTextInput("Correo")
+        compose.onNodeWithText(texto(R.string.editor_contrasena)).performTextInput("melon-42")
+        compose.onNodeWithText(texto(R.string.guardar)).performClick()
+
+        // De vuelta en el listado, con las dos.
+        esperaTexto("Correo")
+        esperaTexto("Banco")
+        val db = (aplicacion.gestor.estado.value as EstadoBoveda.Abierta).db
+        assertEquals(2, runBlocking { db.credencialDao().listaCompleta().size })
+    }
+
+    @Test
+    fun conectarse_pide_la_maestra_y_rechaza_un_codigo_que_no_es_de_boveda() {
+        bovedaConUnaEntrada()
+        abreLaApp()
+        esperaTexto("Banco")
+        compose.onNodeWithContentDescription(texto(R.string.listado_ajustes)).performClick()
+        compose.onNodeWithText(texto(R.string.sincro_abrir)).performScrollTo().performClick()
+
+        compose.onNodeWithText(texto(R.string.sincro_pegar)).performScrollTo().performClick()
+        compose.onNodeWithText(texto(R.string.conectar_codigo)).performTextInput("https://example.com")
+        compose.onNodeWithText(texto(R.string.conectar_confirmar)).assertIsNotEnabled()
+        compose.onNodeWithText(texto(R.string.contrasena_maestra)).performScrollTo().performTextInput(maestra)
+        compose.onNodeWithText(texto(R.string.conectar_confirmar)).performClick()
+
+        esperaTexto(texto(R.string.fallo_codigo_ajeno))
+        val db = (aplicacion.gestor.estado.value as EstadoBoveda.Abierta).db
+        assertEquals(1, runBlocking { db.credencialDao().listaCompleta().size })
     }
 }

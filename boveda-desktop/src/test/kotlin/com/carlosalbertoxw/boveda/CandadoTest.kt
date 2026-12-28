@@ -1,5 +1,6 @@
 package com.carlosalbertoxw.boveda
 
+import com.carlosalbertoxw.boveda.datos.BaseBoveda
 import com.carlosalbertoxw.boveda.seguridad.Apertura
 import com.carlosalbertoxw.boveda.seguridad.GestorBoveda
 import com.carlosalbertoxw.boveda.seguridad.Kdf
@@ -67,7 +68,9 @@ class CandadoTest {
         // aleatoria envuelta con la llave derivada de la maestra.
         val sal = Sobre.aleatorio(Kdf.BYTES_SAL)
         val kek = Kdf.deriva(maestra.toCharArray(), sal, iteraciones)
-        gestor.prefs.guardaEnvoltura(sal, iteraciones, Sobre.cierra(kek, Sobre.aleatorio(32)))
+        val frase = Sobre.aleatorio(32)
+        gestor.prefs.guardaEnvoltura(sal, iteraciones, Sobre.cierra(kek, frase))
+        BaseBoveda.crea(carpeta.root.toPath(), frase).cierra()
     }
 
     private suspend fun fallaUnaVez(): Apertura = gestor.abreConMaestra("me equivoco".toCharArray())

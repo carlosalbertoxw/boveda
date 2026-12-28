@@ -1,6 +1,7 @@
-# Publica una version: con cada tag vX.Y.Z genera los instaladores de
-# escritorio en su propio sistema (jpackage no compila de forma cruzada),
-# firma el APK y deja un Release en borrador con todo, un SHA256SUMS y una
+# Publica una version: con cada tag vX.Y.Z genera los instaladores y la version
+# portable de escritorio en su propio sistema (jpackage no compila de forma cruzada),
+# firma el APK y deja un Release en borrador con todo, la lista de componentes de cada
+# app (SBOM, en CycloneDX), un SHA256SUMS y una
 # attestation de procedencia por archivo. El borrador se revisa y se publica
 # a mano.
 #
@@ -58,11 +59,11 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            tareas: packageDeb packageRpm
+            tareas: packageDeb packageRpm packagePortable sbom
           - os: windows-latest
-            tareas: packageMsi packageExe
+            tareas: packageMsi packageExe packagePortable
           - os: macos-latest
-            tareas: packageDmg
+            tareas: packageDmg packagePortable
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -83,9 +84,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y rpm
       - name: Pruebas e instaladores
         run: ./gradlew :boveda-nucleo:test test ${{ matrix.tareas }} --console=plain
-      # Solo los instaladores. Empaquetar deja tambien la app sin instalar en
-      # binaries/main/app/, con su runtime entero: un patron como main/*/*
-      # la atrapaba, y el Release salia con cientos de .jar y .dll sueltos.
+      # Los instaladores y la portable, que es un solo archivo comprimido.
+      # Empaquetar deja tambien esa misma app suelta en binaries/main/app/: un
+      # patron como main/*/* la atrapaba, y el Release salia con cientos de
+      # .jar y .dll sueltos.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: instaladores-${{ runner.os }}
@@ -95,6 +97,8 @@ jobs:
             boveda-desktop/build/compose/binaries/main/dmg/*.dmg
             boveda-desktop/build/compose/binaries/main/deb/*.deb
             boveda-desktop/build/compose/binaries/main/rpm/*.rpm
+            boveda-desktop/build/compose/binaries/main/portable/*-portable-*
+            boveda-desktop/build/sbom/*.cdx.json
           if-no-files-found: error
 
   apk:
@@ -139,7 +143,7 @@ jobs:
 
       - name: Pruebas y release firmado
         working-directory: boveda-android
-        run: ./gradlew :app:testDebugUnitTest :app:assembleRelease --console=plain
+        run: ./gradlew :app:testDebugUnitTest :app:assembleRelease :app:sbom --console=plain
 
       - name: Borrar el keystore del runner
         if: always()
@@ -161,6 +165,7 @@ jobs:
           fi
           mkdir -p apk
           cp "$origen" "apk/boveda-$VERSION.apk"
+          cp boveda-android/app/build/sbom/*.cdx.json apk/
           "$herramientas/apksigner" verify --verbose --print-certs "apk/boveda-$VERSION.apk" | tee apk/firma.txt
           # apksigner escribe "Signer #1 certificate SHA-256 digest: ..." o, en
           # las build-tools nuevas, "V3.0 Signer: certificate SHA-256 digest: ...".
@@ -175,7 +180,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: apk
-          path: apk/boveda-*.apk
+          path: |
+            apk/boveda-*.apk
+            apk/*.cdx.json
           if-no-files-found: error
     outputs:
       huella: ${{ steps.firma.outputs.huella }}
@@ -203,17 +210,20 @@ jobs:
       - name: Reunir los archivos y sus sumas
         run: |
           mkdir publicar
-          for tipo in msi exe dmg deb rpm apk; do
-            mapfile -t encontrados < <(find descargas -type f -name "*.$tipo")
+          tipos=(.msi .exe .dmg .deb .rpm .apk
+            "-portable-windows-*.zip" "-portable-macos-*.zip" "-portable-linux-*.tar.gz"
+            "-android-*.cdx.json" "-escritorio-*.cdx.json")
+          for tipo in "${tipos[@]}"; do
+            mapfile -t encontrados < <(find descargas -type f -name "*$tipo")
             if [ "${#encontrados[@]}" -ne 1 ]; then
-              echo "::error::Se esperaba un .$tipo y hay ${#encontrados[@]}: ${encontrados[*]}"
+              echo "::error::Se esperaba un *$tipo y hay ${#encontrados[@]}: ${encontrados[*]}"
               exit 1
             fi
             cp "${encontrados[0]}" publicar/
           done
           total="$(find descargas -type f | wc -l)"
-          if [ "$total" -ne 6 ]; then
-            echo "::error::Los artefactos traen $total archivos y deberian ser 6:"
+          if [ "$total" -ne "${#tipos[@]}" ]; then
+            echo "::error::Los artefactos traen $total archivos y deberian ser ${#tipos[@]}:"
             find descargas -type f
             exit 1
           fi
@@ -237,6 +247,7 @@ jobs:
             echo "- Las sumas de cada archivo están en \`SHA256SUMS\`: \`sha256sum -c SHA256SUMS\`."
             echo "- Cada archivo tiene una attestation de procedencia que prueba que salió de este repositorio y de este tag:"
             echo "  \`gh attestation verify <archivo> --repo $GITHUB_REPOSITORY\`."
+            echo "- Los \`.cdx.json\` son la lista de componentes de terceros que lleva cada app (SBOM, en formato CycloneDX)."
             echo "- Huella SHA-256 del certificado que firma el APK (\`apksigner verify --print-certs\`):"
             echo "  \`$HUELLA\`"
           } > notas.md

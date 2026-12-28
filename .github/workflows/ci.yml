@@ -57,12 +57,12 @@ jobs:
       - name: Pruebas y análisis
         run: ./gradlew :boveda-nucleo:test :boveda-nucleo:detekt test detekt --console=plain
 
-      # La app empaquetada con su runtime, sin el instalador de cada sistema.
+      # La version portable: la app con su runtime, sin el instalador de cada sistema.
       # Empaquetar resuelve dependencias que nada mas pide (checkRuntime baja
       # una sonda del JDK): sin este paso, una suma que falte solo saldria al
       # publicar, con el tag ya creado.
       - name: Empaquetado
-        run: ./gradlew checkRuntime createDistributable --console=plain
+        run: ./gradlew checkRuntime packagePortable sbom --console=plain
 
   android:
     name: Android
@@ -86,7 +86,7 @@ jobs:
       # cualquier error: es el que detecta, por ejemplo, una API que no existe
       # en las versiones de Android que la app dice soportar.
       - name: Pruebas, análisis y release
-        run: ./gradlew :app:testDebugUnitTest :app:detekt :app:lintDebug :app:assembleRelease --console=plain
+        run: ./gradlew :app:testDebugUnitTest :app:detekt :app:lintDebug :app:assembleRelease :app:sbom --console=plain
 
   # Las pruebas que necesitan un Android de verdad: SQLCipher nativo, la
   # migracion del esquema (lo unico capaz de perder datos en silencio), el

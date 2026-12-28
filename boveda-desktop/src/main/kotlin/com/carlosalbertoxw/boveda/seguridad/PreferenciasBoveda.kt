@@ -19,13 +19,19 @@ import java.util.Properties
  * que es lo que en Android daba `commit()`: si el proceso muere a mitad, queda
  * la version anterior completa y no una mezcla.
  */
-class PreferenciasBoveda(directorio: Path) : EstadoFreno {
+class PreferenciasBoveda(directorio: Path) : EstadoCandado {
 
     private val archivo: Path = directorio.resolve(ARCHIVO)
     private val valores = Properties()
     private val cerrojo = Any()
 
     init {
+        relee()
+    }
+
+    /** Vuelve a leer el archivo, por si lo cambio alguien que no es la app. */
+    fun relee() = synchronized(cerrojo) {
+        valores.clear()
         if (Files.exists(archivo)) {
             Files.newInputStream(archivo).use { valores.load(it) }
         }
@@ -36,18 +42,12 @@ class PreferenciasBoveda(directorio: Path) : EstadoFreno {
     val estaConfigurada: Boolean
         get() = synchronized(cerrojo) { valores.containsKey(SAL) && valores.containsKey(SOBRE_MAESTRA) }
 
-    var sal: ByteArray?
-        get() = leeBytes(SAL)
-        set(valor) = escribeBytes(SAL, valor)
+    override val sal: ByteArray? get() = leeBytes(SAL)
 
-    var iteraciones: Int
-        get() = leeInt(ITERACIONES, Kdf.ITERACIONES)
-        set(valor) = edita { it[ITERACIONES] = valor.toString() }
+    override val iteraciones: Int get() = leeInt(ITERACIONES, Kdf.ITERACIONES)
 
     /** Frase de la base envuelta con la llave derivada de la contrasena maestra. */
-    var sobreMaestra: ByteArray?
-        get() = leeBytes(SOBRE_MAESTRA)
-        set(valor) = escribeBytes(SOBRE_MAESTRA, valor)
+    override val sobreMaestra: ByteArray? get() = leeBytes(SOBRE_MAESTRA)
 
     /**
      * Sal, iteraciones y sobre viajan siempre juntos: el sobre solo se abre con
@@ -56,7 +56,7 @@ class PreferenciasBoveda(directorio: Path) : EstadoFreno {
      * real— en la que morir el proceso deja la boveda ilegible para siempre,
      * con la sal nueva y el sobre viejo.
      */
-    fun guardaEnvoltura(sal: ByteArray, iteraciones: Int, sobre: ByteArray) = edita {
+    override fun guardaEnvoltura(sal: ByteArray, iteraciones: Int, sobre: ByteArray) = edita {
         it[SAL] = aBase64(sal)
         it[ITERACIONES] = iteraciones.toString()
         it[SOBRE_MAESTRA] = aBase64(sobre)
@@ -137,20 +137,16 @@ class PreferenciasBoveda(directorio: Path) : EstadoFreno {
 
     private fun aBase64(valor: ByteArray): String = Base64.getEncoder().encodeToString(valor)
 
-    private fun escribeBytes(clave: String, valor: ByteArray?) = edita {
-        if (valor == null) it.remove(clave) else it[clave] = aBase64(valor)
-    }
-
-    private companion object {
+    companion object {
         const val ARCHIVO = "boveda_config.properties"
-        const val SAL = "sal"
-        const val ITERACIONES = "iteraciones"
-        const val SOBRE_MAESTRA = "sobre_maestra"
-        const val AUTOBLOQUEO = "minutos_autobloqueo"
-        const val BORRAR_TRAS = "borrar_tras_fallos"
-        const val PORTAPAPELES = "segundos_portapapeles"
-        const val FALLOS = "fallos_seguidos"
-        const val ESPERA_MONOTONICA = "espera_hasta"
-        const val ESPERA_PARED = "espera_pared_hasta"
+        private const val SAL = "sal"
+        private const val ITERACIONES = "iteraciones"
+        private const val SOBRE_MAESTRA = "sobre_maestra"
+        private const val AUTOBLOQUEO = "minutos_autobloqueo"
+        private const val BORRAR_TRAS = "borrar_tras_fallos"
+        private const val PORTAPAPELES = "segundos_portapapeles"
+        private const val FALLOS = "fallos_seguidos"
+        private const val ESPERA_MONOTONICA = "espera_hasta"
+        private const val ESPERA_PARED = "espera_pared_hasta"
     }
 }

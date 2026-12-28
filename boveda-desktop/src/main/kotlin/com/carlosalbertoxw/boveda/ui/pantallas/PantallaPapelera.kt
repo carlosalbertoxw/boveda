@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -37,9 +35,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.carlosalbertoxw.boveda.AplicacionBoveda
 import com.carlosalbertoxw.boveda.Textos
+import com.carlosalbertoxw.boveda.Trazo
 import com.carlosalbertoxw.boveda.datos.Credencial
 import com.carlosalbertoxw.boveda.datos.Papelera
 import com.carlosalbertoxw.boveda.ui.ModeloPapelera
+import com.carlosalbertoxw.boveda.ui.tema.imagen
 
 /**
  * Lo borrado, mientras dura el plazo.
@@ -66,7 +66,7 @@ fun PantallaPapelera(aplicacion: AplicacionBoveda, alVolver: () -> Unit) {
                 actions = {
                     if (entradas.isNotEmpty()) {
                         IconButton(onClick = { confirmaVaciado = true }) {
-                            Icon(Icons.Filled.DeleteForever, contentDescription = Textos.PAPELERA_VACIAR)
+                            Icon(Trazo.BORRAR_PARA_SIEMPRE.imagen, contentDescription = Textos.PAPELERA_VACIAR)
                         }
                     }
                 }

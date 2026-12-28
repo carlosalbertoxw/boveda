@@ -2,18 +2,23 @@ package com.carlosalbertoxw.boveda.ui
 
 import android.app.Application
 import androidx.fragment.app.FragmentActivity
-import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.carlosalbertoxw.boveda.AplicacionBoveda
+import com.carlosalbertoxw.boveda.Fallos
 import com.carlosalbertoxw.boveda.R
+import com.carlosalbertoxw.boveda.datos.Buscador
 import com.carlosalbertoxw.boveda.datos.Credencial
 import com.carlosalbertoxw.boveda.datos.HistorialContrasena
 import com.carlosalbertoxw.boveda.datos.Papelera
+import com.carlosalbertoxw.boveda.datos.aparta
+import com.carlosalbertoxw.boveda.datos.guarda
 import com.carlosalbertoxw.boveda.seguridad.AlmacenBiometrico
 import com.carlosalbertoxw.boveda.seguridad.Apertura
 import com.carlosalbertoxw.boveda.seguridad.Biometria
 import com.carlosalbertoxw.boveda.seguridad.EstadoBoveda
 import com.carlosalbertoxw.boveda.seguridad.Portapapeles
+import com.carlosalbertoxw.boveda.sincronizacion.EstadoDeSincronizacion
+import com.carlosalbertoxw.boveda.sincronizacion.FalloDeSincronizacion
+import com.carlosalbertoxw.boveda.sincronizacion.Motivo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -31,7 +36,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.text.Normalizer
 
 /**
  * El unico camino de la interfaz hacia la boveda.
@@ -45,19 +49,12 @@ import java.text.Normalizer
  * de disco a mitad de una recomposicion.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class ModeloBoveda(app: Application) : AndroidViewModel(app) {
-
-    private val aplicacion = AplicacionBoveda.de(app)
-    private val gestor = aplicacion.gestor
-    private val avisos = aplicacion.avisos
+class ModeloBoveda(app: Application) : Modelo(app) {
 
     val estado: StateFlow<EstadoBoveda> = gestor.estado
 
     private val _busqueda = MutableStateFlow("")
     val busqueda: StateFlow<String> = _busqueda.asStateFlow()
-
-    private val _ocupado = MutableStateFlow(false)
-    val ocupado: StateFlow<Boolean> = _ocupado.asStateFlow()
 
     /**
      * La lista solo existe mientras la boveda esta abierta. Al bloquear, el
@@ -79,33 +76,9 @@ class ModeloBoveda(app: Application) : AndroidViewModel(app) {
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    private class Indexada(val credencial: Credencial, val buscable: String)
-
-    /**
-     * El texto por el que se busca, normalizado una sola vez por credencial y
-     * no una vez por tecla. Antes cada pulsacion normalizaba tres campos de
-     * cada entrada y compilaba una expresion regular nueva para cada uno, todo
-     * en el hilo principal: con una boveda grande, escribir en el buscador se
-     * arrastraba.
-     */
-    private val indexadas: StateFlow<List<Indexada>> =
-        todas
-            .map { lista ->
-                lista.map { Indexada(it, sinAcentos("${it.titulo}\n${it.usuario}\n${it.sitio}")) }
-            }
-            .flowOn(Dispatchers.Default)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
     /** La lista que ve el listado: la anterior, ya pasada por el buscador. */
     val credenciales: StateFlow<List<Credencial>> =
-        combine(indexadas, _busqueda) { lista, texto ->
-            if (texto.isBlank()) {
-                lista.map { it.credencial }
-            } else {
-                val aguja = sinAcentos(texto)
-                lista.filter { it.buscable.contains(aguja) }.map { it.credencial }
-            }
-        }
+        combine(todas.map(::Buscador), _busqueda) { buscador, texto -> buscador.busca(texto) }
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -128,9 +101,7 @@ class ModeloBoveda(app: Application) : AndroidViewModel(app) {
                 if (estado !is EstadoBoveda.Abierta) return@collect
                 // Si la boveda se cierra a mitad, el fallo no debe tumbar la app:
                 // lo vencido seguira vencido en la proxima apertura.
-                runCatching {
-                    estado.db.credencialDao().purga(Papelera.limite(System.currentTimeMillis()))
-                }
+                runCatching { gestor.purga() }
             }
         }
     }
@@ -283,13 +254,21 @@ class ModeloBoveda(app: Application) : AndroidViewModel(app) {
 
     // --- Credenciales -----------------------------------------------------
 
-    fun guarda(credencial: Credencial) = lanza {
-        val dao = daoAbierto() ?: return@lanza
-        if (credencial.id == 0L) {
-            dao.inserta(credencial)
-        } else {
-            dao.actualiza(credencial.copy(actualizadoEn = System.currentTimeMillis()))
-        }
+    private val _guardada = MutableStateFlow<String?>(null)
+
+    /**
+     * El [guarda] que de verdad quedo guardado, por su recibo. Es un estado y no un
+     * aviso de una vez porque guardar puede tardar lo que tarde la red: si mientras
+     * tanto se gira el telefono, el editor nuevo tiene que enterarse igual, o
+     * seguiria abierto y volver a guardar crearia una segunda entrada.
+     */
+    val guardada: StateFlow<String?> = _guardada.asStateFlow()
+
+    fun guarda(credencial: Credencial, recibo: String) = lanza {
+        gestor.escribe { dao, ahora ->
+            if (!dao.guarda(credencial, ahora)) throw FalloDeSincronizacion(Motivo.CAMBIADA)
+        } ?: return@lanza
+        _guardada.value = recibo
     }
 
     /**
@@ -297,8 +276,9 @@ class ModeloBoveda(app: Application) : AndroidViewModel(app) {
      * papelera hasta que venza el plazo o alguien decida destruirla a mano.
      */
     fun mandaAPapelera(credencial: Credencial) = lanza {
-        val dao = daoAbierto() ?: return@lanza
-        dao.mandaAPapelera(credencial.id, System.currentTimeMillis())
+        gestor.escribe { dao, ahora ->
+            if (!dao.aparta(credencial.id, ahora)) throw FalloDeSincronizacion(Motivo.CAMBIADA)
+        } ?: return@lanza
         avisos.muestra(texto(R.string.aviso_a_la_papelera, Papelera.DIAS_RETENCION))
     }
 
@@ -329,8 +309,9 @@ class ModeloBoveda(app: Application) : AndroidViewModel(app) {
 
     /** Devuelve la marca de actual a una contrasena anterior, y con ella la entrada. */
     fun usaDelHistorial(entrada: HistorialContrasena) = lanza {
-        val dao = daoAbierto() ?: return@lanza
-        dao.usaDelHistorial(entrada, System.currentTimeMillis())
+        gestor.escribe { dao, ahora ->
+            if (!dao.usaDelHistorial(entrada, ahora)) throw FalloDeSincronizacion(Motivo.CAMBIADA)
+        } ?: return@lanza
         avisos.muestra(texto(R.string.aviso_historial_restaurada))
     }
 
@@ -342,8 +323,7 @@ class ModeloBoveda(app: Application) : AndroidViewModel(app) {
      * fila es que se pidio borrar la marcada, y se dice por que no se hizo.
      */
     fun borraDelHistorial(entrada: HistorialContrasena) = lanza {
-        val dao = daoAbierto() ?: return@lanza
-        val borradas = dao.borraDelHistorial(entrada.id)
+        val borradas = gestor.escribe { dao, _ -> dao.borraDelHistorial(entrada.id) } ?: return@lanza
         avisos.muestra(
             texto(
                 if (borradas > 0) R.string.aviso_historial_borrada
@@ -415,42 +395,20 @@ class ModeloBoveda(app: Application) : AndroidViewModel(app) {
         _huellaActiva.value = false
     }
 
-    // --- Plomeria ---------------------------------------------------------
+    // --- Sincronizacion ---------------------------------------------------
 
-    /** El acceso a la base, o null si la boveda se cerro por el camino. */
-    private fun daoAbierto() =
-        (gestor.estado.value as? EstadoBoveda.Abierta)?.db?.credencialDao()
-
-    /** Atajo para los textos: el modelo tambien habla, y habla en strings.xml. */
-    private fun texto(id: Int, vararg formato: Any): String =
-        getApplication<Application>().getString(id, *formato)
-
-    private fun lanza(bloque: suspend () -> Unit) {
-        viewModelScope.launch {
-            _ocupado.value = true
-            try {
-                bloque()
-            } catch (e: Exception) {
-                avisos.muestra(e.message ?: texto(R.string.aviso_generico))
-            } finally {
-                _ocupado.value = false
+    /** Para la franja que avisa, en cualquier pantalla, de que algo impide ponerse al dia. */
+    val sincronizacion: StateFlow<EstadoDeSincronizacion> =
+        gestor.estado
+            .flatMapLatest {
+                (it as? EstadoBoveda.Abierta)?.sincronizacion?.estado ?: flowOf(EstadoDeSincronizacion())
             }
-        }
-    }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EstadoDeSincronizacion())
 
-    private companion object {
-        /**
-         * Las marcas de acento que deja NFD al separar cada letra de su tilde.
-         * Constante y no local: compilarla en cada llamada era el grueso del
-         * costo de buscar.
-         */
-        val ACENTOS = Regex("\\p{Mn}+")
+    // --- Fallos -----------------------------------------------------------
 
-        /**
-         * Busca ignorando acentos y mayusculas: escribir "correo" debe
-         * encontrar "Correo electronico" y tambien "Corréo".
-         */
-        fun sinAcentos(texto: String): String =
-            Normalizer.normalize(texto.lowercase(), Normalizer.Form.NFD).replace(ACENTOS, "")
-    }
+    /** Lo ultimo que fallo sin esperarlo, para ensenarlo. Vacio si no hay nada. */
+    fun fallosRecientes(): String = Fallos.texto(gestor.fallos.lee())
+
+    fun borraFallos() = gestor.fallos.borra()
 }

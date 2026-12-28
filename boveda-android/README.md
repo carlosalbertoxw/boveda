@@ -1,9 +1,10 @@
 # Bóveda
 
-Gestor de contraseñas para Android, sin conexión y sin comunicación con otras apps.
+Gestor de contraseñas para Android, sin internet y sin comunicación con otras apps.
 Guardas una credencial, y cuando no recuerdas una entras, la ves o la copias. Tiene una
 [versión de escritorio](../boveda-desktop) en el mismo repositorio, con el mismo formato de
-respaldo; el código que comparten (criptografía, formato del respaldo, fusión, papelera y freno a
+respaldo, y puede [sincronizarse con ella](../docs/sincronizacion.md) por la red local; el código
+que comparten (criptografía, formato del respaldo, fusión, papelera y freno a
 la fuerza bruta) vive en [`boveda-nucleo/`](../boveda-nucleo).
 
 - **Paquete:** `com.carlosalbertoxw.boveda`
@@ -160,16 +161,25 @@ freno. Esos fallos no cuentan para el borrado tras N intentos.
 maestra —el único momento en que está en memoria— se vuelve a envolver la frase si el número
 subió desde que se creó la bóveda. Sin eso, el parámetro se quedaba congelado para siempre.
 
+**Si falta la base o falta la envoltura, no se abre ni se crea nada.** Room estrenaría una base vacía
+al no encontrar la suya, y parecería que se perdió todo. La app dice cuál de las dos falta y solo
+empieza otra bóveda si se confirma escribiéndolo, porque eso sí borra lo que quede.
+
 **La contraseña maestra no se guarda en ningún lado, ni siquiera como hash.** Lo que
 verifica que acertaste es que la etiqueta GCM cuadre al desenvolver. Un hash guardado sería
 una pista extra para quien se lleve el archivo.
 
 ### Aislamiento
 
-- **Sin permiso de INTERNET.** No está declarado, y además se borra explícitamente con
-  `tools:node="remove"` por si alguna dependencia futura lo colara en su manifiesto. Sin
-  ese permiso, el sistema operativo bloquea cualquier socket: ni un bug ni una librería
-  maliciosa pueden sacar nada del teléfono.
+- **INTERNET, solo para la sincronización.** Android no tiene un permiso que abra la red local y
+  no internet, así que la app tiene que pedir el completo. El único código que abre una conexión es
+  el de [`sincronizacion/`](../boveda-nucleo/src/main/kotlin/com/carlosalbertoxw/boveda/sincronizacion):
+  acepta exactamente el certificado de la computadora con la que se vinculó y ningún otro, y no
+  corre si el teléfono no está conectado a una principal. Lo que se pierde respecto a no pedirlo:
+  antes el sistema operativo garantizaba que ni un bug ni una librería maliciosa pudieran sacar nada
+  del teléfono, y ahora eso depende del código.
+- **CAMERA, solo para escanear el código de la principal.** Se pide al abrir el escáner; la imagen se
+  mira en memoria y no se guarda. Sin cámara, el código se puede pegar.
 - **Un solo componente expuesto:** el icono del lanzador. Se quitaron el servicio de
   invalidación de Room y el receiver de `profileinstaller`, que las librerías declaran por
   su cuenta y este último venía exportado.
@@ -196,7 +206,9 @@ una pista extra para quien se lleve el archivo.
 - **En el historial solo se puede descubrir una a la vez**: descubrir la siguiente tapa la
   anterior. Es la pantalla con más secretos por centímetro de la app, y verlos todos juntos
   no le sirve a nadie salvo a quien mire de reojo.
-- Cierre automático al pasar a segundo plano y por inactividad (configurable). Se mide con
+- Cierre automático al pasar a segundo plano y por inactividad (configurable). En segundo plano la
+  cierra un temporizador al cumplirse el plazo, sin esperar a que alguien vuelva; si el sistema congeló
+  la app y no llegó a correr, se cierra al volver, antes de enseñar nada. El tiempo se mide con
   `elapsedRealtime`, que sigue contando con el teléfono en reposo.
 
 ### Portapapeles
@@ -286,9 +298,11 @@ filtra nada y sí detecta cualquier alteración.
 
 **Por qué la cabecera va en claro.** Dentro de tres años, abriendo el archivo con un editor
 de texto, se sabe qué es y con qué se descifra. No revela títulos ni longitudes de
-contraseñas; lo único que expone es cuántas entradas hay. Además va **autenticada como
-AAD**: si alguien edita `iteraciones` a 1 para abaratarse un ataque por diccionario, el
-descifrado falla. Hay una prueba que lo verifica.
+contraseñas; lo único que expone es cuántas entradas hay. Lo que hace falta para descifrar va además
+**autenticado como AAD**: si alguien edita `iteraciones` a 1 para abaratarse un ataque por diccionario,
+el descifrado falla. Hay una prueba que lo verifica. `creado` y `entradas` no se autentican: son un
+rótulo para quien abra el archivo, alguien podría cambiarlos sin que se note, y la app no se fía de
+ellos para nada.
 
 **Qué lleva dentro (versión 2).** La bóveda entera: las entradas activas, las que están en la
 papelera con su fecha de borrado, y el historial de contraseñas de cada una. Un respaldo tiene
@@ -343,7 +357,8 @@ señalaste con el dedo y ahí acaba su acceso. El manifiesto final sigue teniend
 componente expuesto y ningún permiso de almacenamiento.
 
 Como abrir el selector manda la app a segundo plano, el cierre automático concede una
-excepción acotada a 3 minutos; si abandonas el selector y no vuelves, caduca sola.
+excepción acotada a 3 minutos; si abandonas el selector y no vuelves, caduca sola y el plazo del
+cierre empieza a contar desde ahí.
 
 ---
 
@@ -391,18 +406,22 @@ app/src/main/java/com/carlosalbertoxw/boveda/
 │   ├── HistorialFila.kt     La tabla `historial_contrasenas`
 │   ├── BovedaDatabase.kt    SQLCipher + migraciones explícitas, nunca destructivas
 │   ├── CredencialDao.kt     Listados y las transacciones que mueven las dos tablas juntas
+│   ├── SincronizacionFilas.kt / SincronizacionDao.kt  La bitácora de cambios y con quién está conectado
+│   ├── AlmacenRoom.kt       Lo que la sincronización necesita de la base
 │   └── GestorRespaldo.kt    Exportar/importar por SAF
 └── ui/
+    ├── Modelo.kt            Lo común: "ocupado" y cómo se cuentan los fallos
     ├── ModeloBoveda.kt      Único camino de la interfaz hacia la bóveda
     ├── ModeloRespaldo.kt    Exportar e importar, con su propio estado
     ├── ModeloPapelera.kt    Restaurar, borrar de verdad y vaciar
+    ├── ModeloSincronizacion.kt Conectarse a la principal y dejar de estarlo
     ├── Avisos.kt            Buzón único de mensajes para la barra de abajo
     ├── Mensajes.kt          Cómo se le cuenta al usuario lo que devolvió cada capa
     └── pantallas/           Compose: alta, desbloqueo, listado, detalle, editor,
-                             papelera, historial y ajustes
+                             papelera, historial, ajustes, sincronización, escáner y bóveda incompleta
 ```
 
-El cifrado (`Sobre`, `Kdf`, `Generador`), el freno (`Freno`, `Reautenticacion`), el modelo
+El cifrado (`Sobre`, `Kdf`, `Generador`), el candado y su freno (`Candado`, `Freno`, `Ausencia`), el modelo
 (`Credencial`, `HistorialContrasena`), el formato del respaldo (`Respaldo`), la fusión (`Fusion`)
 y la papelera (`Papelera`) están en el
 [núcleo compartido](../boveda-nucleo), con sus pruebas. Room devuelve directamente los modelos
@@ -413,17 +432,17 @@ método con nombre de `ModeloBoveda`, y los ajustes salen como estado observable
 
 ## Pruebas
 
-Las del núcleo (criptografía, formato del respaldo, fusión, historial, papelera, freno,
-licencias y compatibilidad con la implementación de referencia) corren con
+Las del núcleo, incluida la compatibilidad con la implementación de referencia, corren con
 `./gradlew :boveda-nucleo:test`. Las de esta app:
 
 | Suite | Qué cubre |
 |---|---|
-| `CandadoTest` | El freno a la fuerza bruta con un reloj falso: los tres intentos gratis, el crecimiento del castigo, el tope, que cambiar la fecha no lo altere y que reiniciar lo vuelva a empezar |
+| `CandadoTest` | El freno a la fuerza bruta con un reloj falso: los tres intentos gratis, el crecimiento del castigo, el tope, que cambiar la fecha no lo altere y que reiniciar lo vuelva a empezar; y que sin la base o sin la envoltura no se abra ni se cree nada |
 | `PreferenciasBovedaTest` | Que sal, iteraciones y sobre viajen siempre juntos, que es lo que separa una bóveda legible de una perdida |
 | `RespaldoAndroidTest` | El formato del respaldo con el org.json de Android, incluido el respaldo de referencia escrito con Node |
+| `AlmacenRoomTest` | La bitácora que llenan los disparadores, importar lo que manda otro equipo y un teléfono conectado de principio a fin |
 | `FlujoBovedaTest` *(instrumentada)* | El ciclo completo contra SQLCipher real, incluido que el `.db` no contenga nada legible |
 | `FlujoRespaldoTest` *(instrumentada)* | Exportar y recuperar tras vaciar la bóveda, que la papelera y el historial vuelvan enteros, que exportar exija la maestra y cierre la bóveda al tercer fallo, que reemplazar sea atómico, y el respaldo de referencia escrito con Node leído con el PBKDF2 del teléfono |
 | `FlujoPapeleraTest` *(instrumentada)* | Borrar, restaurar, purgar por plazo y mover la marca del historial, con transacciones de verdad |
-| `MigracionTest` *(instrumentada)* | Que pasar de la versión 1 a la 2 no pierda ninguna entrada y le abra historial a las que ya estaban |
+| `MigracionTest` *(instrumentada)* | Que pasar de la versión 1 a la 2 no pierda ninguna entrada y le abra historial a las que ya estaban, y que la 3 las apunte todas en la bitácora |
 | `PantallasTest` *(instrumentada)* | La app entera con compose-ui-test: crear la bóveda solo con maestras que coinciden, la contraseña tapada que se vuelve a tapar sola, las licencias en Ajustes |

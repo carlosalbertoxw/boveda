@@ -6,10 +6,14 @@ COMPONENTES
 Las dos apps
   - Kotlin y kotlinx.coroutines (JetBrains) ............ Apache 2.0
   - Iconos de Material Design (Google) ................. Apache 2.0
+  - ZXing, los códigos QR (ZXing authors) .............. Apache 2.0
 
 Android
   - Android Jetpack: Compose, Room, Lifecycle, Navigation,
-    Biometric, AppCompat, Fragment, Core (Google) ....... Apache 2.0
+    Biometric, AppCompat, Fragment, CameraX, Core
+    (Google) ........................................... Apache 2.0
+  - Guava, Dagger, Auto y Error Prone (Google), e
+    Inject (Eclipse Foundation), que usa CameraX ....... Apache 2.0
   - SQLCipher for Android (Zetetic LLC) ................ BSD de 3 cláusulas (abajo)
     Incluye SQLite, que es de dominio público.
 

@@ -10,6 +10,12 @@ dependencyResolutionManagement {
     repositories {
         mavenCentral()
     }
+    // Las versiones de las tres builds, en un solo archivo.
+    versionCatalogs {
+        create("libs") {
+            from(files("../boveda-android/gradle/libs.versions.toml"))
+        }
+    }
 }
 
 // Este nombre es tambien la coordenada que usan las apps

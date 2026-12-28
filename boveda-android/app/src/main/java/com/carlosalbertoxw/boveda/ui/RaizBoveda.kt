@@ -1,6 +1,7 @@
 package com.carlosalbertoxw.boveda.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
@@ -19,14 +20,17 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.carlosalbertoxw.boveda.AplicacionBoveda
 import com.carlosalbertoxw.boveda.seguridad.EstadoBoveda
+import com.carlosalbertoxw.boveda.ui.pantallas.FranjaDeEnlace
 import com.carlosalbertoxw.boveda.ui.pantallas.PantallaAjustes
 import com.carlosalbertoxw.boveda.ui.pantallas.PantallaAlta
 import com.carlosalbertoxw.boveda.ui.pantallas.PantallaDesbloqueo
 import com.carlosalbertoxw.boveda.ui.pantallas.PantallaDetalle
 import com.carlosalbertoxw.boveda.ui.pantallas.PantallaEditor
 import com.carlosalbertoxw.boveda.ui.pantallas.PantallaHistorial
+import com.carlosalbertoxw.boveda.ui.pantallas.PantallaIncompleta
 import com.carlosalbertoxw.boveda.ui.pantallas.PantallaListado
 import com.carlosalbertoxw.boveda.ui.pantallas.PantallaPapelera
+import com.carlosalbertoxw.boveda.ui.pantallas.PantallaSincronizacion
 
 /**
  * La navegacion cuelga del estado del candado, no al reves.
@@ -52,8 +56,9 @@ fun RaizBoveda(modelo: ModeloBoveda = viewModel()) {
 
     Scaffold(snackbarHost = { SnackbarHost(barra) }) { relleno ->
         Box(Modifier.fillMaxSize().padding(relleno)) {
-            when (estado) {
+            when (val como = estado) {
                 is EstadoBoveda.SinConfigurar -> PantallaAlta(modelo)
+                is EstadoBoveda.Incompleta -> PantallaIncompleta(modelo, como.falta)
                 is EstadoBoveda.Cerrada -> PantallaDesbloqueo(modelo)
                 is EstadoBoveda.Abierta -> BovedaAbierta(modelo)
             }
@@ -67,9 +72,20 @@ private const val DETALLE = "detalle"
 private const val EDITOR = "editor"
 private const val PAPELERA = "papelera"
 private const val HISTORIAL = "historial"
+private const val SINCRONIZACION = "sincronizacion"
 
 @Composable
 private fun BovedaAbierta(modelo: ModeloBoveda) {
+    val sincronizacion by modelo.sincronizacion.collectAsStateWithLifecycle()
+
+    Column {
+        if (sincronizacion.necesitaAyuda) FranjaDeEnlace(sincronizacion.enlace)
+        Destinos(modelo)
+    }
+}
+
+@Composable
+private fun Destinos(modelo: ModeloBoveda) {
     val nav = rememberNavController()
 
     NavHost(navController = nav, startDestination = LISTADO) {
@@ -104,11 +120,19 @@ private fun BovedaAbierta(modelo: ModeloBoveda) {
             PantallaEditor(
                 modelo = modelo,
                 id = id,
-                alVolver = { nav.popBackStack() }
+                // Guardar puede terminar cuando el usuario ya volvio por su cuenta.
+                alVolver = { if (nav.currentBackStackEntry == pila) nav.popBackStack() }
             )
         }
         composable(AJUSTES) {
-            PantallaAjustes(modelo = modelo, alVolver = { nav.popBackStack() })
+            PantallaAjustes(
+                modelo = modelo,
+                alSincronizar = { nav.navigate(SINCRONIZACION) },
+                alVolver = { nav.popBackStack() }
+            )
+        }
+        composable(SINCRONIZACION) {
+            PantallaSincronizacion(modelo = modelo, alVolver = { nav.popBackStack() })
         }
     }
 }

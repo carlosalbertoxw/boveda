@@ -5,6 +5,8 @@ import com.carlosalbertoxw.boveda.datos.Credencial
 import com.carlosalbertoxw.boveda.seguridad.Apertura
 import com.carlosalbertoxw.boveda.seguridad.EstadoBoveda
 import com.carlosalbertoxw.boveda.seguridad.GestorBoveda
+import com.carlosalbertoxw.boveda.seguridad.Pieza
+import com.carlosalbertoxw.boveda.seguridad.PreferenciasBoveda
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -151,5 +153,75 @@ class FlujoBovedaTest {
         assertFalse(base.abierta)
         assertTrue(runCatching { base.credencialDao().listaCompleta() }.isFailure)
         assertTrue(base.contenido.value.credenciales.isEmpty())
+    }
+
+    // --- Falta uno de los dos archivos -----------------------------------
+
+    private fun archivo(nombre: String) = carpeta.root.toPath().resolve(nombre)
+
+    /** Una boveda con una entrada, cerrada y sin [nombre], que se devuelve para reponerlo. */
+    private suspend fun bovedaSin(nombre: String): ByteArray {
+        gestor.crea(maestra.toCharArray())
+        dao().inserta(Credencial(titulo = "Banco", usuario = "carlos", contrasena = "melon-42"))
+        gestor.bloquea()
+        val bytes = Files.readAllBytes(archivo(nombre))
+        Files.delete(archivo(nombre))
+        gestor = GestorBoveda(carpeta.root.toPath())
+        return bytes
+    }
+
+    @Test
+    fun sin_el_archivo_de_datos_no_se_abre_una_boveda_vacia() = runBlocking {
+        val datos = bovedaSin(BaseBoveda.NOMBRE)
+        assertEquals(EstadoBoveda.Incompleta(Pieza.DATOS), gestor.estado.value)
+
+        assertFalse(gestor.abreConMaestra(maestra.toCharArray()) is Apertura.Ok)
+        assertFalse(Files.exists(archivo(BaseBoveda.NOMBRE)))
+
+        // Al devolverlo a su sitio vuelve todo.
+        Files.write(archivo(BaseBoveda.NOMBRE), datos)
+        gestor.vuelveAMirar()
+        assertEquals(EstadoBoveda.Cerrada, gestor.estado.value)
+        assertEquals(Apertura.Ok, gestor.abreConMaestra(maestra.toCharArray()))
+        assertEquals("Banco", dao().listaCompleta().single().titulo)
+    }
+
+    @Test
+    fun sin_la_configuracion_no_se_crea_otra_boveda_encima() = runBlocking {
+        val configuracion = bovedaSin(PreferenciasBoveda.ARCHIVO)
+        val datos = Files.readAllBytes(archivo(BaseBoveda.NOMBRE))
+        assertEquals(EstadoBoveda.Incompleta(Pieza.ENVOLTURA), gestor.estado.value)
+
+        assertTrue(gestor.crea("otra maestra".toCharArray()) is Apertura.Falla)
+        assertTrue(datos.contentEquals(Files.readAllBytes(archivo(BaseBoveda.NOMBRE))))
+
+        Files.write(archivo(PreferenciasBoveda.ARCHIVO), configuracion)
+        gestor.vuelveAMirar()
+        assertEquals(Apertura.Ok, gestor.abreConMaestra(maestra.toCharArray()))
+        assertEquals("Banco", dao().listaCompleta().single().titulo)
+    }
+
+    @Test
+    fun empezar_de_nuevo_conserva_lo_que_quedaba_con_otro_nombre() = runBlocking {
+        bovedaSin(PreferenciasBoveda.ARCHIVO)
+        val datos = Files.readAllBytes(archivo(BaseBoveda.NOMBRE))
+
+        gestor.empiezaDeNuevo()
+
+        assertEquals(EstadoBoveda.SinConfigurar, gestor.estado.value)
+        assertEquals(Apertura.Ok, gestor.crea("otra maestra".toCharArray()))
+        val guardado = carpeta.root.listFiles().orEmpty()
+            .single { it.name.startsWith("${BaseBoveda.NOMBRE}.anterior-") }
+        assertTrue(datos.contentEquals(guardado.readBytes()))
+    }
+
+    @Test
+    fun que_el_archivo_desaparezca_con_la_app_abierta_tambien_se_dice() = runBlocking {
+        gestor.crea(maestra.toCharArray())
+        gestor.bloquea()
+        Files.delete(archivo(BaseBoveda.NOMBRE))
+
+        assertTrue(gestor.abreConMaestra(maestra.toCharArray()) is Apertura.Falla)
+        assertEquals(EstadoBoveda.Incompleta(Pieza.DATOS), gestor.estado.value)
     }
 }

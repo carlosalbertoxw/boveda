@@ -35,6 +35,13 @@ complexity:
     # dialogo del sistema y las dos salidas. Agruparlos en un objeto solo
     # moveria la lista de sitio.
     functionThreshold: 7
+    # Y Sincronizacion, siete: cuatro son lo que las pruebas o cada app cambian, y
+    # tienen valor por omision.
+    constructorThreshold: 8
+  # Las pruebas de la sincronizacion comparten los equipos simulados y se leen
+  # mejor juntas.
+  LargeClass:
+    excludes: ['**/test/**', '**/androidTest/**']
   # CredencialDao roza el limite y es a proposito: describe la capa de datos
   # entera —dos tablas, sus listados, sus transacciones, las de importar de
   # una pieza y los ladrillos privados de las que las tocan juntas—. Partirlo

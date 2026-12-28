@@ -2,9 +2,12 @@ package com.carlosalbertoxw.boveda
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.carlosalbertoxw.boveda.datos.BovedaDatabase
 import com.carlosalbertoxw.boveda.seguridad.Apertura
+import com.carlosalbertoxw.boveda.seguridad.EstadoBoveda
 import com.carlosalbertoxw.boveda.seguridad.GestorBoveda
 import com.carlosalbertoxw.boveda.seguridad.Kdf
+import com.carlosalbertoxw.boveda.seguridad.Pieza
 import com.carlosalbertoxw.boveda.seguridad.Reloj
 import com.carlosalbertoxw.boveda.seguridad.Sobre
 import kotlinx.coroutines.test.runTest
@@ -309,5 +312,35 @@ class CandadoTest {
 
         assertEquals(0, gestor.prefs.fallosSeguidos)
         assertEquals(0, gestor.segundosDeEspera())
+    }
+
+    // --- Falta una de las dos piezas -------------------------------------
+
+    @Test
+    fun `sin la base no se estrena una vacia`() = runTest {
+        val base = contexto.getDatabasePath(BovedaDatabase.NOMBRE)
+        gestor = GestorBoveda(contexto, reloj)
+        assertEquals(EstadoBoveda.Incompleta(Pieza.DATOS), gestor.estado.value)
+
+        assertTrue(gestor.abreConMaestra(maestra.toCharArray()) is Apertura.Falla)
+
+        assertEquals(EstadoBoveda.Incompleta(Pieza.DATOS), gestor.estado.value)
+        assertFalse(base.exists())
+        assertTrue(gestor.prefs.estaConfigurada)
+    }
+
+    @Test
+    fun `sin la envoltura no se crea otra boveda encima`() = runTest {
+        val base = contexto.getDatabasePath(BovedaDatabase.NOMBRE)
+        checkNotNull(base.parentFile).mkdirs()
+        base.writeBytes(byteArrayOf(1, 2, 3))
+        contexto.getSharedPreferences("boveda_config", Context.MODE_PRIVATE).edit().clear().commit()
+        gestor = GestorBoveda(contexto, reloj)
+        assertEquals(EstadoBoveda.Incompleta(Pieza.ENVOLTURA), gestor.estado.value)
+
+        assertTrue(gestor.crea("otra maestra".toCharArray()) is Apertura.Falla)
+
+        assertEquals(listOf<Byte>(1, 2, 3), base.readBytes().toList())
+        assertFalse(gestor.prefs.estaConfigurada)
     }
 }

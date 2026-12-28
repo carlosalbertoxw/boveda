@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,8 +28,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.carlosalbertoxw.boveda.Textos
+import com.carlosalbertoxw.boveda.Trazo
 import com.carlosalbertoxw.boveda.datos.Credencial
 import com.carlosalbertoxw.boveda.ui.ModeloBoveda
+import com.carlosalbertoxw.boveda.ui.tema.imagen
 
 /**
  * Los campos que no son la contrasena tambien llevan secretos: en las notas es
@@ -41,14 +41,26 @@ import com.carlosalbertoxw.boveda.ui.ModeloBoveda
 private val SIN_APRENDIZAJE = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password)
 private val NOTAS = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Text)
 
+/**
+ * La entrada tal y como estaba al abrir el editor, y no como este ahora. Si otro
+ * equipo la cambia o la borra mientras tanto, lo tecleado no se pisa: al guardar
+ * se compara contra esta y se avisa.
+ */
+@Composable
+private fun primeraVersion(todas: List<Credencial>, id: Long): Credencial? {
+    val cargada = remember(id) { arrayOfNulls<Credencial>(1) }
+    if (cargada[0] == null) cargada[0] = todas.firstOrNull { it.id == id }
+    return cargada[0]
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantallaEditor(modelo: ModeloBoveda, id: Long, alVolver: () -> Unit) {
     val todas by modelo.todas.collectAsState()
-    val original = remember(todas, id) { todas.firstOrNull { it.id == id } }
+    val original = primeraVersion(todas, id)
 
     // remember con clave en el original: en cuanto la entrada carga se rellena
-    // el formulario, y despues no se vuelve a pisar lo que el usuario teclea.
+    // el formulario, y despues no se vuelve a tocar.
     var titulo by remember(original) { mutableStateOf(original?.titulo ?: "") }
     var usuario by remember(original) { mutableStateOf(original?.usuario ?: "") }
     var contrasena by remember(original) { mutableStateOf(original?.contrasena ?: "") }
@@ -57,10 +69,15 @@ fun PantallaEditor(modelo: ModeloBoveda, id: Long, alVolver: () -> Unit) {
 
     var generando by remember { mutableStateOf(false) }
 
-    val puedeGuardar = titulo.isNotBlank() && contrasena.isNotEmpty()
+    val ocupado by modelo.ocupado.collectAsState()
+    val puedeGuardar = titulo.isNotBlank() && contrasena.isNotEmpty() && !ocupado
+
+    // Guardar puede tardar lo que tarde la red. Si mientras tanto el usuario ya se
+    // fue de aqui, al terminar no hay que volver otra vez.
+    val alGuardar = mientrasSigaAqui(alVolver)
 
     fun guarda() {
-        if (!puedeGuardar) return
+        if (!puedeGuardar || modelo.ocupado.value) return
         modelo.guarda(
             (original ?: Credencial(titulo = "", usuario = "", contrasena = "")).copy(
                 titulo = titulo.trim(),
@@ -68,9 +85,9 @@ fun PantallaEditor(modelo: ModeloBoveda, id: Long, alVolver: () -> Unit) {
                 contrasena = contrasena,
                 sitio = sitio.trim(),
                 notas = notas.trim()
-            )
+            ),
+            alTerminar = alGuardar
         )
-        alVolver()
     }
 
     val foco = remember { FocusRequester() }
@@ -116,7 +133,7 @@ fun PantallaEditor(modelo: ModeloBoveda, id: Long, alVolver: () -> Unit) {
             MedidorFuerza(contrasena)
 
             OutlinedButton(onClick = { generando = true }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.Casino, contentDescription = null)
+                Icon(Trazo.DADO.imagen, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text(Textos.EDITOR_GENERAR)
             }

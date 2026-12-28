@@ -1,10 +1,12 @@
 package com.carlosalbertoxw.boveda
 
 import androidx.compose.ui.input.key.KeyEvent
+import com.carlosalbertoxw.boveda.escritorio.ServidorHttps
 import com.carlosalbertoxw.boveda.seguridad.GestorBoveda
 import com.carlosalbertoxw.boveda.seguridad.Portapapeles
 import com.carlosalbertoxw.boveda.seguridad.Reloj
 import com.carlosalbertoxw.boveda.seguridad.RelojSistema
+import com.carlosalbertoxw.boveda.sincronizacion.Servidor
 import com.carlosalbertoxw.boveda.ui.Avisos
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,10 +33,11 @@ import java.nio.file.Path
  */
 class AplicacionBoveda(
     directorio: Path,
-    private val reloj: Reloj = RelojSistema
+    private val reloj: Reloj = RelojSistema,
+    servidor: Servidor = ServidorHttps()
 ) {
 
-    val gestor = GestorBoveda(directorio, reloj)
+    val gestor = GestorBoveda(directorio, reloj, servidor)
 
     /** Buzon unico de mensajes: lo llenan los modelos, lo vacia la barra de avisos. */
     val avisos = Avisos()

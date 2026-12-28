@@ -1,33 +1,62 @@
 package com.carlosalbertoxw.boveda.datos
 
+import com.carlosalbertoxw.boveda.Explicado
 import com.carlosalbertoxw.boveda.Textos
 import com.carlosalbertoxw.boveda.seguridad.Sobre
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 
 /**
  * Lo que hay dentro de la boveda en un instante dado. Inmutable: cada
  * transaccion produce uno nuevo, y solo se publica si llego entero al disco.
- *
- * Los contadores de id no retroceden nunca, igual que AUTOINCREMENT en SQLite:
- * un id borrado no se reusa, asi que una pantalla que se quedo con un id viejo
- * no puede acabar mostrando otra entrada.
  */
 data class Contenido(
     val credenciales: List<Credencial>,
     val historial: List<HistorialContrasena>,
-    val siguienteIdCredencial: Long,
-    val siguienteIdHistorial: Long
+    /**
+     * La bitacora: de cada entrada, el numero de su ultimo cambio. Las que se
+     * borraron para siempre siguen aqui, solo con su numero, para que los demas
+     * equipos se enteren. La lleva [BaseBoveda], no quien escribe. Ver
+     * [com.carlosalbertoxw.boveda.sincronizacion.Almacen].
+     */
+    val cambios: Map<Long, Long> = emptyMap(),
+    /** Lo que la sincronizacion recuerda de este equipo. No se respalda ni viaja. */
+    val estado: Map<String, String> = emptyMap()
 ) {
+    val ultimoCambio: Long get() = cambios.values.maxOrNull() ?: 0L
+
+    /** Este contenido, con un numero nuevo en cada entrada que no este igual que en [antes]. */
+    internal fun apuntando(antes: Contenido): Contenido {
+        if (credenciales === antes.credenciales && historial === antes.historial) return this
+        val como = porEntrada()
+        val eran = antes.porEntrada()
+        val distintas = (como.keys + eran.keys).filter { como[it] != eran[it] }.sorted()
+        if (distintas.isEmpty()) return this
+        val primero = ultimoCambio + 1
+        return copy(cambios = cambios + distintas.mapIndexed { i, id -> id to primero + i })
+    }
+
+    /** Cada entrada con su historial, en un orden que no depende de como se guardo. */
+    private fun porEntrada(): Map<Long, Respaldo.Entrada> {
+        val suyo = historial.groupBy { it.credencialId }
+        return credenciales.associate { c -> c.id to Respaldo.Entrada(c, suyo[c.id].orEmpty().sortedBy { it.id }) }
+    }
+
     companion object {
-        val VACIO = Contenido(emptyList(), emptyList(), 1, 1)
+        val VACIO = Contenido(emptyList(), emptyList())
     }
 }
 
@@ -41,7 +70,7 @@ data class Contenido(
  * asi que aqui el archivo entero es un solo sobre AES-256-GCM:
  *
  * ```
- * "BVDB" || IV (12) || cifrado( JSON con credenciales e historial ) || etiqueta (16)
+ * "BVDB" || IV (12) || cifrado( JSON con credenciales, historial y bitacora ) || etiqueta (16)
  * ```
  *
  * Lo que se conserva de SQLCipher es lo que importa:
@@ -68,6 +97,18 @@ class BaseBoveda private constructor(
 
     private val cerrojo = Any()
 
+    /** Una transaccion a la vez, dure lo que dure. */
+    private val turno = Mutex()
+
+    /**
+     * La transaccion en curso, atada a la corrutina que la abrio: quien este
+     * dentro ve lo que lleva escrito, y nadie mas hasta que se confirme.
+     */
+    private class EnCurso(val base: BaseBoveda, var contenido: Contenido) :
+        AbstractCoroutineContextElement(EnCurso) {
+        companion object : CoroutineContext.Key<EnCurso>
+    }
+
     private val _contenido = MutableStateFlow(inicial)
 
     /** Lo que se observa desde la interfaz. Al cerrar pasa a vacio. */
@@ -84,34 +125,57 @@ class BaseBoveda private constructor(
      * contra una base cerrada: devolver una lista vacia haria creer a quien
      * exporta que la boveda estaba vacia.
      */
-    internal fun lee(): Contenido = synchronized(cerrojo) {
+    internal suspend fun lee(): Contenido = enCurso()?.contenido ?: confirmado()
+
+    private fun confirmado(): Contenido = synchronized(cerrojo) {
         checkNotNull(frase) { Textos.ERROR_BASE_CERRADA }
         _contenido.value
+    }
+
+    private suspend fun enCurso(): EnCurso? = currentCoroutineContext()[EnCurso]?.takeIf { it.base === this }
+
+    /**
+     * Varios cambios de una sola pieza. Lo que se escriba dentro se va juntando en
+     * memoria y llega al disco al terminar, en una sola escritura; si algo falla
+     * antes, no llega nada. Dentro de otra transaccion, se une a ella.
+     *
+     * El turno es un Mutex, que no ocupa ningun hilo: quien espera puede ser la
+     * interfaz.
+     */
+    internal suspend fun <T> enTransaccion(bloque: suspend () -> T): T {
+        if (enCurso() != null) return bloque()
+        return turno.withLock {
+            val antes = confirmado()
+            val curso = EnCurso(this, antes)
+            val respuesta = withContext(curso) { bloque() }
+            if (curso.contenido !== antes) withContext(Dispatchers.IO) { confirma(curso.contenido) }
+            respuesta
+        }
+    }
+
+    /**
+     * El cerrojo de aqui es normal y no el Mutex porque dentro no hay ninguna
+     * suspension: cifrar y escribir unos kilobytes. Asi [cierra] puede esperar a que
+     * termine la escritura en curso sin ser suspend, y la frase no se pone en ceros
+     * a media escritura.
+     */
+    private fun confirma(nuevo: Contenido) = synchronized(cerrojo) {
+        val llave = checkNotNull(frase) { Textos.ERROR_BASE_CERRADA }
+        escribe(archivo, llave, nuevo)
+        _contenido.value = nuevo
     }
 
     /**
      * Aplica un cambio de forma atomica. El bloque recibe el contenido actual y
      * devuelve el nuevo junto con lo que la operacion quiera contestar. Si
      * devuelve el mismo objeto no se escribe nada.
-     *
-     * El cerrojo es normal y no un Mutex de corrutinas porque dentro no hay
-     * ninguna suspension: calcular el cambio, cifrar y escribir unos kilobytes.
-     * Asi [cierra] puede esperar a que termine la escritura en curso sin ser
-     * suspend, y la frase no se pone en ceros a media escritura.
      */
-    internal suspend fun <T> transaccion(cambio: (Contenido) -> Pair<Contenido, T>): T =
-        withContext(Dispatchers.IO) {
-            synchronized(cerrojo) {
-                val llave = checkNotNull(frase) { Textos.ERROR_BASE_CERRADA }
-                val actual = _contenido.value
-                val (nuevo, respuesta) = cambio(actual)
-                if (nuevo !== actual) {
-                    escribe(archivo, llave, nuevo)
-                    _contenido.value = nuevo
-                }
-                respuesta
-            }
-        }
+    internal suspend fun <T> transaccion(cambio: (Contenido) -> Pair<Contenido, T>): T = enTransaccion {
+        val curso = checkNotNull(enCurso())
+        val (nuevo, respuesta) = cambio(curso.contenido)
+        if (nuevo !== curso.contenido) curso.contenido = nuevo.apuntando(curso.contenido)
+        respuesta
+    }
 
     fun cierra() {
         synchronized(cerrojo) {
@@ -125,15 +189,16 @@ class BaseBoveda private constructor(
         const val NOMBRE = "boveda.dat"
 
         /**
-         * Version de la estructura de dentro. La 2 es la misma que la base 2 de
-         * Android: credenciales con `eliminadoEn` y la tabla de historial.
+         * Version de la estructura de dentro. Va a la par de la de Android: la 2
+         * trajo `eliminadoEn` y el historial; la 3, la bitacora de cambios y el
+         * estado de la sincronizacion.
          *
          * Politica de migracion: **siempre explicita, nunca destructiva.** Al
          * cambiar la estructura hay que subir este numero y escribir en
          * [migra] el paso desde la anterior. Un archivo de un esquema mas nuevo
          * no se abre ni se toca.
          */
-        const val ESQUEMA = 2
+        const val ESQUEMA = 3
 
         private val MAGIA = "BVDB".toByteArray(Charsets.US_ASCII)
 
@@ -141,29 +206,37 @@ class BaseBoveda private constructor(
         private val AAD = "boveda-base|1|AES-256-GCM".toByteArray(Charsets.UTF_8)
 
         /**
-         * Abre (o crea, si todavia no existe) la base con [frase]. La base se
-         * queda con el arreglo y lo pone en ceros al cerrar, asi que quien
-         * llama debe pasar una copia suya, igual que con SupportOpenHelperFactory.
+         * Abre la base con [frase]. La base se queda con el arreglo y lo pone en
+         * ceros al cerrar, asi que quien llama debe pasar una copia suya, igual
+         * que con SupportOpenHelperFactory.
          *
-         * Lanza [java.security.GeneralSecurityException] si la frase no abre el
-         * archivo o si este fue alterado.
+         * Lanza [java.nio.file.NoSuchFileException] si no hay archivo —crear uno
+         * vacio en su lugar haria creer que se perdio todo— y
+         * [java.security.GeneralSecurityException] si la frase no lo abre o si
+         * alguien lo altero.
          */
-        fun abre(directorio: Path, frase: ByteArray): BaseBoveda {
+        fun abre(directorio: Path, frase: ByteArray): BaseBoveda =
+            con(directorio, frase) { leeArchivo(it, frase) }
+
+        /** Una base nueva y vacia. No pisa la que hubiera: lanza [FileAlreadyExistsException]. */
+        fun crea(directorio: Path, frase: ByteArray): BaseBoveda = con(directorio, frase) { archivo ->
+            if (Files.exists(archivo)) throw FileAlreadyExistsException(archivo.toString())
+            Contenido.VACIO.also { escribe(archivo, frase, it) }
+        }
+
+        private fun con(directorio: Path, frase: ByteArray, obten: (Path) -> Contenido): BaseBoveda {
             val archivo = directorio.resolve(NOMBRE)
             try {
-                val contenido = if (Files.exists(archivo)) {
-                    leeArchivo(archivo, frase)
-                } else {
-                    Contenido.VACIO.also { escribe(archivo, frase, it) }
-                }
-                return BaseBoveda(archivo, frase, contenido)
+                return BaseBoveda(archivo, frase, obten(archivo))
             } catch (e: Throwable) {
                 Sobre.borra(frase)
                 throw e
             }
         }
 
-        /** Borra el archivo y su temporal. Se usa al crear y al restablecer la boveda. */
+        fun existe(directorio: Path): Boolean = Files.exists(directorio.resolve(NOMBRE))
+
+        /** Borra el archivo y su temporal. Se usa al restablecer la boveda. */
         fun borraArchivos(directorio: Path) {
             listOf(NOMBRE, "$NOMBRE.tmp").forEach { Files.deleteIfExists(directorio.resolve(it)) }
         }
@@ -181,10 +254,9 @@ class BaseBoveda private constructor(
 
         private fun leeArchivo(archivo: Path, frase: ByteArray): Contenido {
             val bytes = Files.readAllBytes(archivo)
-            require(
-                bytes.size > MAGIA.size + Sobre.BYTES_IV &&
-                    bytes.copyOfRange(0, MAGIA.size).contentEquals(MAGIA)
-            ) { Textos.ERROR_BASE_ILEGIBLE }
+            val esNuestro = bytes.size > MAGIA.size + Sobre.BYTES_IV &&
+                bytes.copyOfRange(0, MAGIA.size).contentEquals(MAGIA)
+            if (!esNuestro) throw Explicado(Textos.ERROR_BASE_ILEGIBLE)
             val claro = Sobre.abre(frase, bytes.copyOfRange(MAGIA.size, bytes.size), AAD)
             try {
                 return migra(JSONObject(String(claro, Charsets.UTF_8)))
@@ -194,19 +266,25 @@ class BaseBoveda private constructor(
         }
 
         /**
-         * Lleva el JSON de cualquier esquema conocido al actual. Hoy solo existe
-         * el 2; cuando haya un 3, aqui va el paso `2 -> 3`, sin descartar nada.
+         * Lleva el JSON de cualquier esquema conocido al actual, sin descartar nada.
+         *
+         * De la 2 a la 3, cada entrada estrena su renglon en la bitacora: sin el, un
+         * equipo que se conectara no sabria que existe.
          */
         private fun migra(json: JSONObject): Contenido {
             val esquema = json.optInt("esquema", -1)
-            check(esquema in 1..ESQUEMA) { Textos.errorEsquemaFuturo(esquema, ESQUEMA) }
-            return deJson(json)
+            if (esquema !in 1..ESQUEMA) throw Explicado(Textos.errorEsquemaFuturo(esquema, ESQUEMA))
+            val contenido = deJson(json)
+            return if (esquema < 3) contenido.apuntando(Contenido.VACIO) else contenido
         }
 
         private fun aJson(contenido: Contenido): JSONObject = JSONObject().apply {
             put("esquema", ESQUEMA)
-            put("siguienteIdCredencial", contenido.siguienteIdCredencial)
-            put("siguienteIdHistorial", contenido.siguienteIdHistorial)
+            put(
+                "cambios",
+                JSONObject().apply { contenido.cambios.forEach { (id, numero) -> put(id.toString(), numero) } }
+            )
+            put("estado", JSONObject().apply { contenido.estado.forEach { (clave, valor) -> put(clave, valor) } })
             put(
                 "credenciales",
                 JSONArray().apply {
@@ -274,15 +352,15 @@ class BaseBoveda private constructor(
                     )
                 }
             }
-            // Los contadores se protegen contra un archivo incoherente: nunca
-            // por debajo del id mas alto que ya existe.
-            val maxCredencial = credenciales.maxOfOrNull { it.id } ?: 0
-            val maxHistorial = historial.maxOfOrNull { it.id } ?: 0
             return Contenido(
                 credenciales = credenciales,
                 historial = historial,
-                siguienteIdCredencial = maxOf(json.optLong("siguienteIdCredencial", 1), maxCredencial + 1),
-                siguienteIdHistorial = maxOf(json.optLong("siguienteIdHistorial", 1), maxHistorial + 1)
+                cambios = json.optJSONObject("cambios")?.let { cambios ->
+                    cambios.keySet().associate { it.toLong() to cambios.getLong(it) }
+                }.orEmpty(),
+                estado = json.optJSONObject("estado")?.let { estado ->
+                    estado.keySet().associateWith { estado.getString(it) }
+                }.orEmpty()
             )
         }
     }

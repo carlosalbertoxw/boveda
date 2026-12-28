@@ -9,13 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -39,8 +32,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.carlosalbertoxw.boveda.Textos
+import com.carlosalbertoxw.boveda.Trazo
 import com.carlosalbertoxw.boveda.datos.Papelera
 import com.carlosalbertoxw.boveda.ui.ModeloBoveda
+import com.carlosalbertoxw.boveda.ui.tema.imagen
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -80,14 +75,14 @@ fun PantallaDetalle(
                 navigationIcon = { BotonVolver(alVolver) },
                 actions = {
                     IconButton(onClick = { confirmaBorrado = true }) {
-                        Icon(Icons.Filled.Delete, contentDescription = Textos.ELIMINAR)
+                        Icon(Trazo.BORRAR.imagen, contentDescription = Textos.ELIMINAR)
                     }
                 }
             )
         },
         floatingActionButton = {
             FloatingActionButton(onClick = alEditar) {
-                Icon(Icons.Filled.Edit, contentDescription = Textos.DETALLE_EDITAR)
+                Icon(Trazo.EDITAR.imagen, contentDescription = Textos.DETALLE_EDITAR)
             }
         }
     ) { relleno ->
@@ -117,12 +112,12 @@ fun PantallaDetalle(
                         )
                         IconButton(onClick = { visible = !visible }) {
                             Icon(
-                                if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                if (visible) Trazo.OCULTAR.imagen else Trazo.VER.imagen,
                                 contentDescription = if (visible) Textos.OCULTAR else Textos.MOSTRAR
                             )
                         }
                         IconButton(onClick = { modelo.copia(actual.contrasena) }) {
-                            Icon(Icons.Filled.ContentCopy, contentDescription = Textos.COPIAR)
+                            Icon(Trazo.COPIAR.imagen, contentDescription = Textos.COPIAR)
                         }
                     }
                     if (visible) {
@@ -138,7 +133,7 @@ fun PantallaDetalle(
             // El historial no se despliega aqui dentro: son mas contrasenas en
             // la misma pantalla, y esta ya tiene una.
             OutlinedButton(onClick = alHistorial, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.History, contentDescription = null)
+                Icon(Trazo.HISTORIAL.imagen, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text(Textos.DETALLE_HISTORIAL)
             }
@@ -224,7 +219,7 @@ private fun CampoCopiable(etiqueta: String, valor: String, alCopiar: () -> Unit)
                 Text(valor, style = MaterialTheme.typography.bodyLarge)
             }
             IconButton(onClick = alCopiar) {
-                Icon(Icons.Filled.ContentCopy, contentDescription = Textos.copiarCampo(etiqueta))
+                Icon(Trazo.COPIAR.imagen, contentDescription = Textos.copiarCampo(etiqueta))
             }
         }
     }
