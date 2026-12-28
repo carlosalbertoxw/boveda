@@ -11,6 +11,13 @@ los archivos nuevos y cuáles los viejos.
 
 ## [Sin publicar]
 
+## [1.1.0] — 2026-12-27
+
+Sincronización entre equipos por la red local.
+
+> **Si tienes la 1.0.0 en Windows, no la desinstales: borra la bóveda.** Exporta un respaldo, guárdalo en
+> otra carpeta e instala esta versión encima.
+
 ### Android y escritorio
 
 - **Sincronización entre equipos por la red local**, sin internet ni servidores. Una computadora hace
