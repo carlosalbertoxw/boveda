@@ -4,6 +4,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.net.URI
 import java.nio.file.FileSystems
 import java.nio.file.Files
+import java.time.Year
 import java.util.Properties
 import javax.inject.Inject
 
@@ -252,7 +253,9 @@ compose.desktop {
             packageVersion = versionApp
             description = "Gestor de contraseñas local"
             vendor = "carlosalbertoxw"
-            copyright = "© 2026 carlosalbertoxw"
+            // El año en que se empaqueta: queda fijo en las propiedades de cada
+            // instalador, pero no hay que tocarlo cada enero.
+            copyright = "© ${Year.now().value} carlosalbertoxw"
 
             // Lo que `./gradlew suggestRuntimeModules` detecta por encima de los
             // modulos base: el runtime empaquetado no lleva el JDK entero.
